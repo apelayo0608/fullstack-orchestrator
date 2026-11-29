@@ -63,8 +63,15 @@ if (( !force && !static_only )) && [[ "$(cat "$orch/checks/$task.last" 2>/dev/nu
 fi
 
 # --- Static rules ----------------------------------------------------------
+ORCH_STACK_BACKEND="$(plan_stack "$orch" backend)" ORCH_STACK_CLIENT="$(plan_stack "$orch" client)" ORCH_STACK_DB="$(plan_stack "$orch" db)"
+export ORCH_STACK_BACKEND ORCH_STACK_CLIENT ORCH_STACK_DB
 findings="$(git -C "$main" diff -U0 --no-color --no-ext-diff "$base" "$(worktree_tree "$work")" | perl -ne '
   BEGIN {
+    # Stack gating: Express/zod/pg rules only fit the node-express backend, $N SQL only Postgres,
+    # VITE_* only the Vite client. Generic JS/TS rules (.only, type suppression, raw HTML) always run.
+    $express = $ENV{ORCH_STACK_BACKEND} eq "node-express";
+    $pg      = $ENV{ORCH_STACK_DB} eq "postgres";
+    $vite    = $ENV{ORCH_STACK_CLIENT} eq "vite";
     %msg = (
       "strict-zod"         => q{server input schema uses z.object; use z.strictObject so unknown keys (ownerId, role) are rejected},
       "actor-from-request" => q{owner/user/role taken from the request; the actor must come from req.actor (server session)},
@@ -93,22 +100,22 @@ findings="$(git -C "$main" diff -U0 --no-color --no-ext-diff "$base" "$(worktree
   my $client = $file =~ m{(^|/)(web|client|frontend|ui)/} || $file =~ /\.tsx$/;
   my $test = $file =~ /\.(test|spec)\.[cm]?[jt]sx?$/ || $file =~ m{(^|/)tests?/};
   $routes{$file} = 1 if $new{$file} && $file =~ /\.routes?\.[cm]?[jt]s$/;
-  hit("strict-zod", $l) if !$client && !$test && $l =~ /\bz\.object\(/;
-  hit("actor-from-request", $l) if $l =~ /req\.(body|query|params)\??\.(ownerId|owner_id|userId|user_id|role|isAdmin)\b/
-                                || $l =~ /\{[^}]*\b(ownerId|owner_id|userId|user_id|role)\b[^}]*\}\s*=\s*req\.(body|query|params)\b/;
-  if ($l =~ /\b(SELECT|INSERT|UPDATE|DELETE)\b.*\$\{/ && !$test) {
+  hit("strict-zod", $l) if $express && !$client && !$test && $l =~ /\bz\.object\(/;
+  hit("actor-from-request", $l) if $express && ($l =~ /req\.(body|query|params)\??\.(ownerId|owner_id|userId|user_id|role|isAdmin)\b/
+                                || $l =~ /\{[^}]*\b(ownerId|owner_id|userId|user_id|role)\b[^}]*\}\s*=\s*req\.(body|query|params)\b/);
+  if ($express && $l =~ /\b(SELECT|INSERT|UPDATE|DELETE)\b.*\$\{/ && !$test) {
     (my $rest = $l) =~ s/\$\{[A-Z0-9_]+\}//g;     # ${COLUMNS}-style constants are fine
     hit("sql-interpolation", $l) if $rest =~ /\$\{/;
   }
-  hit("unscoped-query", $l) if $file =~ /repositor/i && $file !~ /(user|session|mfa|auth|otp|totp)/i
+  hit("unscoped-query", $l) if $express && $pg && $file =~ /repositor/i && $file !~ /(user|session|mfa|auth|otp|totp)/i
                             && $l =~ /\bWHERE\b.*\bid\s*=\s*\$\d/i && $l !~ /\b(owner_id|user_id)\b/;
-  hit("route-without-mfa", $l) if $l =~ /\.use\(\s*[\x27"`]\/api\/(?!auth\b)[^\x27"`]+[\x27"`]/ && $l !~ /requireMfa/;
+  hit("route-without-mfa", $l) if $express && $l =~ /\.use\(\s*[\x27"`]\/api\/(?!auth\b)[^\x27"`]+[\x27"`]/ && $l !~ /requireMfa/;
   hit("focused-or-skipped", $l) if $l =~ /\b(it|test|describe)\.(only|skip)\(|\b[fx](it|describe)\(/;
   hit("type-suppression", $l) if $l =~ /\@ts-(ignore|nocheck)\b|\bas any\b|:\s*any\b|<any>/;
   hit("raw-html", $l) if $l =~ /dangerouslySetInnerHTML/;
-  hit("client-secret", $l) if $l =~ /\bVITE_\w*(SECRET|PRIVATE|PASSWORD|PEPPER|TOKEN|API_KEY)/;
+  hit("client-secret", $l) if $vite && $l =~ /\bVITE_\w*(SECRET|PRIVATE|PASSWORD|PEPPER|TOKEN|API_KEY)/;
   END {
-    unless ($idor_test) { for my $f (sort keys %routes) { $file = $f; $ln = 1; hit("missing-idor-test", "(new file)"); } }
+    unless ($idor_test || !$express) { for my $f (sort keys %routes) { $file = $f; $ln = 1; hit("missing-idor-test", "(new file)"); } }
   }
 ')"
 

@@ -1,6 +1,6 @@
 ---
 name: fullstack-orchestrator
-description: Plan-and-delegate orchestration for full-stack web apps. The orchestrator (whatever model the host session runs) only plans, briefs, triages and verifies; a configurable developer model (default via OpenCode) writes all code; the other vendor's model (GPT 6.1 Sol under Claude, Opus 5.5 under Codex or Antigravity) reviews read-only. Enforces React/Vite (or Next) + Express + PostgreSQL + Zustand/TanStack Query + Clean Architecture + MFA (email OTP and TOTP) + Tailwind + Motion, with AES-256-GCM field encryption and IDOR protection by default. Use when the user invokes fullstack-orchestrator, or asks to build, add a feature to, or fix a web app (React/Vite/Next, Express, Postgres or similar). Unless invoked by name, it first asks the user whether to use the orchestrated team or the current agent alone.
+description: Plan-and-delegate orchestration for full-stack web apps. The orchestrator (whatever model the host session runs) only plans, briefs, triages and verifies; a configurable developer model (default via OpenCode) writes all code; the other vendor's model (GPT 6.1 Sol under Claude, Opus 5.5 under Codex or Antigravity) reviews read-only. Asks the user for the stack (client: React/Vite, Next.js, React Native, Flutter, Android Kotlin, iOS/macOS Swift; backend: Node/Express, Python, Go, Rust, Java, C#, PHP, Ruby; database: PostgreSQL, MySQL/MariaDB, MSSQL, SQLite, MongoDB, Supabase, Realm) and whether to dockerize or do a plain build; defaults to React/Vite + Express + PostgreSQL + Zustand/TanStack Query + Tailwind + Motion. Enforces Clean Architecture, MFA (email OTP and TOTP), AES-256-GCM field encryption and IDOR protection on every stack. Use when the user invokes fullstack-orchestrator, or asks to build, add a feature to, or fix a web app (React/Vite/Next/mobile, Express/Python/Go/Rust/Java/C#/PHP/Ruby, Postgres/MySQL/MSSQL/SQLite/MongoDB/Supabase or similar). Unless invoked by name, it first asks the user whether to use the orchestrated team or the current agent alone.
 ---
 
 # Fullstack Orchestrator
@@ -73,17 +73,22 @@ The orchestrator is you, on whatever model the harness has selected; never ask t
 
 Read `references/workflow.md` before the first task. It holds the plan, brief and fix-brief templates, the triage rules, and the parallel workflow.
 
-1. **Frontend choice.** For a new app (no web client yet), ask the user once, with the host's question tool if it has one: **Vite** (React SPA, recommended default) or **Next.js** (only for SSR/SEO). Skip the question when the project already has a client (use what's there) or the user already named one. Record the answer under `Stack decisions:` in `plan.md`.
-   **Plan.** Explore the repo, then write `.orchestrator/plan.md` as small vertical tasks (T01, T02, …). Each task has acceptance criteria, its security requirements, and a **risk** (`high`, `low` or `none`; see below). Fill in the `Test commands:` line: `check.sh` runs it. Show the plan to the user first when the scope is new or large.
-2. **Brief.** Write `.orchestrator/tasks/Txx.md`: goal, context files, which `templates/` to start from, requirements, security requirements, acceptance criteria, out of scope. For a new user-owned CRUD resource, tell the developer to run `scripts/scaffold-resource.sh --name <singular>` first.
-3. **Develop.** Run `scripts/delegate-dev.sh --task Txx`. It can run for many minutes: background it in Claude Code, or give it a long timeout in Codex. Open the live view for the user (see `references/workflow.md` §3). When it finishes, the script has already run `check.sh` and sent failures back to the developer up to `ORCH_MAX_CHECK_FIXES` times. Read the `DEV REPORT` and the `CHECKS:` line. Exit 4 means checks still fail: write a fix brief from the check report and delegate again; do not review yet.
-4. **Review.** Run `scripts/delegate-review.sh --task Txx --host <claude|codex>`. It takes the risk from `plan.md` and refuses (exit 4) if the checks fail. Round 1 reviews the whole task diff; later rounds review only the changes since the previous round and whether its findings were fixed. Use `--full` for a final full pass only when the fixes were large or structural.
-5. **Triage.** You judge each finding. Valid BLOCKER and MAJOR findings go into `.orchestrator/tasks/Txx-fixN.md`. Reject invalid ones with a one-line reason in `plan.md`, and list them under "Do not change" in the fix brief. Then:
+1. **Stack choice.** For a new app, ask the user once, with the host's question tool if it has one (four options per question, so ask in rounds and use "Other" for the long tail). Skip a question when the project already has that part (use what's there) or the user already named it. Full option list, slugs and compatibility rules: `references/stacks.md`.
+   - **Client:** React + Vite (recommended default), Next.js (SSR/SEO only), React Native, Flutter, Android (Kotlin), iOS/macOS (Swift), or none (API only).
+   - **Backend:** Node/TypeScript + Express (default, the only one with code templates), Python (FastAPI/Django), Go, Rust, Java (Spring Boot), C# (ASP.NET Core), PHP (Laravel), Ruby (Rails), or none (Supabase/on-device).
+   - **Database:** PostgreSQL (default), MySQL/MariaDB, MSSQL, SQLite, MongoDB, Supabase, Realm (mobile only). Drop options that conflict with the earlier answers.
+   - **Delivery:** **Dockerize** (Dockerfiles + compose with the database) or **plain build** (native tooling, local or managed database). Always ask this, even when the rest of the stack is already fixed, unless the user named it.
+   Record the answers as one line in `plan.md`, `Stack: client=<slug> backend=<slug> db=<slug> delivery=<docker|plain>` (slugs in `references/stacks.md`), and put the matching `Test commands:` line from the backend/client profile. Add a delivery task near the end of the plan when `delivery=docker`.
+2. **Plan.** Explore the repo, then write `.orchestrator/plan.md` as small vertical tasks (T01, T02, …). Each task has acceptance criteria, its security requirements, and a **risk** (`high`, `low` or `none`; see below). Fill in the `Test commands:` line: `check.sh` runs it. Show the plan to the user first when the scope is new or large.
+3. **Brief.** Write `.orchestrator/tasks/Txx.md`: goal, context files, which `templates/` or `references/stacks/` profile to start from, requirements, security requirements, acceptance criteria, out of scope. For a new user-owned CRUD resource on the default Express/Postgres profile, tell the developer to run `scripts/scaffold-resource.sh --name <singular>` first (it refuses other stacks).
+4. **Develop.** Run `scripts/delegate-dev.sh --task Txx`. It can run for many minutes: background it in Claude Code, or give it a long timeout in Codex. Open the live view for the user (see `references/workflow.md` §3). When it finishes, the script has already run `check.sh` and sent failures back to the developer up to `ORCH_MAX_CHECK_FIXES` times. Read the `DEV REPORT` and the `CHECKS:` line. Exit 4 means checks still fail: write a fix brief from the check report and delegate again; do not review yet.
+5. **Review.** Run `scripts/delegate-review.sh --task Txx --host <claude|codex>`. It takes the risk from `plan.md` and refuses (exit 4) if the checks fail. Round 1 reviews the whole task diff; later rounds review only the changes since the previous round and whether its findings were fixed. Use `--full` for a final full pass only when the fixes were large or structural.
+6. **Triage.** You judge each finding. Valid BLOCKER and MAJOR findings go into `.orchestrator/tasks/Txx-fixN.md`. Reject invalid ones with a one-line reason in `plan.md`, and list them under "Do not change" in the fix brief. Then:
    - `scripts/delegate-dev.sh --task Txx --brief .orchestrator/tasks/Txx-fixN.md` (same developer session).
    - Review again.
    - After `ORCH_MAX_FIX_ROUNDS` (default **1**) fix round that still ends in CHANGES_REQUIRED, stop and escalate to the user. If the review approves with only MINOR findings, do not start a fix round: list them under "Deferred" in `plan.md` and move on.
-6. **Verify.** Read the `CHECKS: PASS` line instead of re-running the tests: `check.sh` already ran them on this exact tree and reuses a passing result while the tree is unchanged (`check.sh --task Txx --force` re-runs them). Run the full test command yourself only once, in the main tree, after `land`. Check each acceptance criterion and update `plan.md`.
-7. **Report.** Tell the user what shipped, the review verdicts, rejected or deferred findings, required env vars or migrations, and residual risks.
+7. **Verify.** Read the `CHECKS: PASS` line instead of re-running the tests: `check.sh` already ran them on this exact tree and reuses a passing result while the tree is unchanged (`check.sh --task Txx --force` re-runs them). Run the full test command yourself only once, in the main tree, after `land`. Check each acceptance criterion and update `plan.md`.
+8. **Report.** Tell the user what shipped, the review verdicts, rejected or deferred findings, required env vars or migrations, and residual risks.
 
 **Risk tiers** (the `risk` column in `plan.md`):
 - `high`: touches auth, MFA, sessions, crypto, user-owned data access, migrations, or anything security-relevant. Full checklist at the normal reviewer effort.
@@ -112,12 +117,10 @@ Defaults to state in every brief that touches them:
 - **MFA:**
   - Password → `mfa_pending` session → TOTP (RFC 6238, ±1 step, replay guard, encrypted secret) or email OTP (HMAC-hashed, 10 min, 5 tries, single use, rate-limited) → rotated full session.
   - `requireAuth` + `requireMfa` on every app route.
-- **Stack:**
-  - React + Vite SPA by default, with the Vite proxy `/api → :4000`; Next.js if the user picked it in §3 step 1.
-  - TanStack Query for server state; Zustand for UI state only.
-  - Express 5 with Clean Architecture (domain ← application ← infrastructure/interface).
-  - PostgreSQL with plain SQL migrations.
-  - Tailwind CSS v4, and Motion animations that respect reduced motion.
+- **Stack:** follow the `Stack:` line in `plan.md`. Every stack keeps Clean Architecture (domain ← application ← infrastructure/interface), server state apart from UI state, migrations as versioned files, and animations that respect reduced motion.
+  - Default profile (`vite` + `node-express` + `postgres`): React + Vite SPA with the Vite proxy `/api → :4000` (or Next.js if chosen); TanStack Query for server state, Zustand for UI state only; Express 5; PostgreSQL with plain SQL migrations; Tailwind CSS v4 and Motion.
+  - Any other client, backend or database: name `references/stacks/<kind>-<slug>.md` in the brief. There are no code templates for it; the developer ports the design in `templates/` and the reviewer checks ownership, validation and MFA by hand because `check.sh` only runs the project's tests and the generic JS/TS rules.
+  - Delivery: `references/delivery.md` (Docker or plain build).
 
 ## Files
 
@@ -128,10 +131,13 @@ Defaults to state in every brief that touches them:
 | `scripts/check.sh` | Static security/quality rules on the task's added lines + the plan's test command |
 | `scripts/watch-changes.sh` | Live view of a delegated task's file changes (any runner): panel, `--summary`, `--json`, `--full` |
 | `scripts/task-worktree.sh` | Per-task git worktrees for parallel tasks: create, land, remove, list |
-| `scripts/scaffold-resource.sh` | Developer-run generator for an owner-scoped CRUD slice from the notes templates |
+| `scripts/scaffold-resource.sh` | Developer-run generator for an owner-scoped CRUD slice from the notes templates (default Express/Postgres profile only) |
 | `scripts/detect-host.sh` | Prints `claude` or `codex` (override with `ORCH_HOST`) |
 | `config/models.env` | Model ids, efforts, fix-round limits, check command, worktree settings |
 | `references/workflow.md` | Plan, brief, fix-brief and report templates; triage rules |
 | `references/security.md` | Encryption, IDOR, MFA, hardening, reviewer checklist |
-| `references/architecture.md` | Layout, layers, Postgres, Vite proxy, state split, Tailwind, Motion, Next.js variant |
-| `templates/` | Copy-ready server and client code the developer adapts |
+| `references/architecture.md` | Default-profile layout, layers, Postgres, Vite proxy, state split, Tailwind, Motion, Next.js variant |
+| `references/stacks.md` | Stack menu, `Stack:` plan line, slugs, compatibility rules |
+| `references/stacks/` | One profile per client, backend and database (layout, crypto libs, ownership and validation idioms, test command) |
+| `references/delivery.md` | Docker (Dockerfiles, compose, secrets, healthchecks) vs plain build |
+| `templates/` | Copy-ready TypeScript server and client code the developer adapts (reference design for other stacks) |

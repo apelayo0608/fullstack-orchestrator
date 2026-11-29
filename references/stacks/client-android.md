@@ -1,0 +1,11 @@
+# Client: Android (Kotlin, Jetpack Compose)
+
+No templates.
+- Layout: Gradle multi-module or single `app` with packages `domain`, `data`, `ui`; MVVM with `ViewModel` + `StateFlow`; Hilt for DI; Retrofit/Ktor + kotlinx.serialization (`ignoreUnknownKeys` only on responses you control).
+- Secrets: nothing secret in the APK. Tokens in `EncryptedSharedPreferences`/Keystore. `usesCleartextTraffic=false`; `10.0.2.2` reaches the host machine from the emulator in debug builds only.
+- Local data: Room (SQLite, optionally SQLCipher) or Realm (see `db-realm.md`); scope rows by user id.
+- Auth/MFA screens for TOTP and email OTP against the API.
+- Motion: respect `Settings.Global.ANIMATOR_DURATION_SCALE`/reduce motion.
+- Tests: JUnit + Turbine for ViewModels, Compose UI tests.
+- Test command: `./gradlew lintDebug testDebugUnitTest`.
+- Delivery: Docker covers the API and DB only; the app builds with Gradle in Android Studio (plain).

@@ -48,6 +48,8 @@ fi
 [[ $plural != "$name" ]] || die "--plural must differ from --name"
 
 root="$(repo_root "$repo")"
+stack_is_default "$(main_root "$root")/.orchestrator" \
+  || die "the scaffold generates Express + Postgres code; this project's plan.md Stack: line chose $(stack_summary "$(main_root "$root")/.orchestrator"). Write the slice by hand from the stack profile (references/stacks/)."
 tpl="$SKILL_DIR/templates"
 
 pascal() { perl -pe 's/(^|-)([a-z0-9])/\U$2/g' <<<"$1"; }

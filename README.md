@@ -12,6 +12,19 @@ Every role's **provider, model and thinking level** can be changed (see [Swap mo
 
 Default stack and security rules: React/Vite (or Next) · Express 5 · PostgreSQL · Vite proxy · Zustand + TanStack Query · Clean Architecture · MFA (email OTP + TOTP) · Tailwind v4 · Motion. The rules are AES-256-GCM field encryption and IDOR protection (owner-scoped data access) by default.
 
+### Choosing the stack
+
+For a new app the orchestrator asks what to build, then records it as `Stack: client=… backend=… db=… delivery=…` in `.orchestrator/plan.md`:
+
+| Question | Options |
+|---|---|
+| Client | React + Vite (default), Next.js, React Native, Flutter, Android (Kotlin), iOS/macOS (Swift), none |
+| Backend | Node/TypeScript + Express (default), Python (FastAPI/Django), Go, Rust, Java (Spring Boot), C# (ASP.NET Core), PHP (Laravel), Ruby (Rails), none |
+| Database | PostgreSQL (default), MySQL/MariaDB, MSSQL, SQLite, MongoDB, Supabase, Realm (mobile only) |
+| Delivery | **Docker** (Dockerfiles + compose with the database) or **plain build** |
+
+Only the default Express/Postgres profile has code templates, the resource scaffold and the full static rules in `check.sh`. Every other choice gets a profile in `references/stacks/` (layout, crypto libraries, ownership and validation idioms, test command) that the developer follows and the reviewer checks against; the security rules apply to all of them. See `references/stacks.md` and `references/delivery.md`.
+
 ## Install
 
 From GitHub (private repo; needs access):
@@ -155,7 +168,7 @@ config/models.env      model routing
 scripts/               detect-host.sh, delegate-dev.sh, delegate-review.sh, check.sh,
                        task-worktree.sh, scaffold-resource.sh, watch-changes.sh, lib.sh
 tests/                 run.sh, fake-dev.sh (no model CLI needed)
-references/            workflow.md, security.md, architecture.md
+references/            workflow.md, security.md, architecture.md, stacks.md, delivery.md, stacks/*.md
 templates/server/      crypto (AES-GCM, key ring, blind index, TOTP, OTP), owner-scoped repo + use cases,
                        auth/MFA services, middleware, routes, app, SQL migration, IDOR test suite
 templates/client/      vite.config.ts, api client, query client, Zustand UI store, auth hooks, notes CRUD hooks,

@@ -152,6 +152,40 @@ ensure_workspace "$repo"
 [[ -f "$orch/baselines/$task.tree" ]] || worktree_tree "$work" > "$orch/baselines/$task.tree"
 echo "$session" > "$session_file"
 
+stack_line="$(stack_summary "$orch")"
+stack_docs_list="$(stack_docs "$orch" | sed 's/^/    /')"
+if stack_is_default "$orch"; then
+  templates_rule="- Start from the templates in $SKILL_DIR/templates/ whenever the work touches
+  encryption, auth/MFA, ownership checks, repositories, the API client, the Vite
+  config, or animations. Adapt them; do not reinvent them.
+- For a new user-owned CRUD resource, run the scaffold first and adapt the generated
+  files instead of writing the slice by hand:
+    $SKILL_DIR/scripts/scaffold-resource.sh --name <singular> [--plural <plural>]
+  It prints the remaining wiring steps (fields, router mount, composition root)."
+  checks_rule="- Automated checks run on your diff when you finish and send failures back to you.
+  They flag z.object in server code, actor ids read from req.body/query/params,
+  interpolated SQL, \"WHERE id = \$n\" without owner_id in repositories, /api routers
+  mounted without requireMfa, .only/.skip, @ts-ignore and any, dangerouslySetInnerHTML,
+  secret-looking VITE_* vars, and new routes without an IDOR test. If a flagged line
+  is a deliberate, safe exception, add an \"orch-allow: <reason>\" comment on it."
+else
+  templates_rule="- There are no code templates for this stack. The templates in $SKILL_DIR/templates/
+  are TypeScript/Express/Postgres reference code: read them for the design of the
+  encryption, MFA and ownership checks, then port the design to this stack's idioms.
+  Do not run scaffold-resource.sh."
+  checks_rule="- Automated checks run on your diff when you finish: the project's test command, plus
+  static rules for JS/TS files only (.only/.skip, type suppressions, raw HTML). Failures
+  are sent back to you. If a flagged line is a deliberate, safe exception, add an
+  \"orch-allow: <reason>\" comment on it."
+fi
+if [[ $(plan_stack "$orch" delivery) == docker ]]; then
+  delivery_rule="- Delivery is DOCKER: follow $SKILL_DIR/references/delivery.md (Docker section) for any
+  Dockerfile, docker-compose.yml, .dockerignore and .env.example work in the brief."
+else
+  delivery_rule="- Delivery is a PLAIN build (no Docker): do not add Dockerfiles or compose files unless the
+  brief asks; keep run and build steps in the README (see $SKILL_DIR/references/delivery.md)."
+fi
+
 if (( resumed )); then
 cat > "$prompt_file" <<EOF
 Continue as the FULL-STACK DEVELOPER in this same session, on the brief below. The same
@@ -175,34 +209,28 @@ and assigns work; you implement it; an independent reviewer audits your diff rea
 RULES
 - Implement exactly the brief below. Do not widen scope. If the brief is ambiguous
   or blocked, stop and explain in the report instead of guessing.
+- Stack chosen for this project: $stack_line
 - Before writing code, read:
-    $SKILL_DIR/references/architecture.md
+    $SKILL_DIR/references/architecture.md  (default Express/Postgres/Vite layout; the
+      layering and state-split ideas apply to every stack)
     $SKILL_DIR/references/security.md
-  Start from the templates in $SKILL_DIR/templates/ whenever the work touches
-  encryption, auth/MFA, ownership checks, repositories, the API client, the Vite
-  config, or animations. Adapt them; do not reinvent them.
-- For a new user-owned CRUD resource, run the scaffold first and adapt the generated
-  files instead of writing the slice by hand:
-    $SKILL_DIR/scripts/scaffold-resource.sh --name <singular> [--plural <plural>]
-  It prints the remaining wiring steps (fields, router mount, composition root).
+$stack_docs_list
+$templates_rule
 - Non-negotiable:
-    * Sensitive fields are encrypted with AES-256-GCM through the crypto module,
+    * Sensitive fields are encrypted with AES-256-GCM through a crypto module,
       with AAD bound to table, column, row id and owner id.
     * Every read or write of user-owned data is owner-scoped in the repository
       query. Never trust ownerId, userId or role from the request body. Foreign
       resources return 404.
-    * Inputs are validated with zod z.strictObject; SQL is parameterized.
+    * Inputs are validated with a strict schema (unknown keys rejected); queries are
+      parameterized.
     * Clean Architecture dependency rule: domain <- application <- infrastructure/interface.
 - Write or update tests. Every new or changed resource endpoint needs a cross-user
-  (IDOR) test. Run the tests for the files you touched, plus typecheck and lint, and fix
-  failures before reporting. Do not run the whole suite repeatedly: the automated checks
-  run the full test command once when you finish.
-- Automated checks run on your diff when you finish and send failures back to you.
-  They flag z.object in server code, actor ids read from req.body/query/params,
-  interpolated SQL, "WHERE id = \$n" without owner_id in repositories, /api routers
-  mounted without requireMfa, .only/.skip, @ts-ignore and any, dangerouslySetInnerHTML,
-  secret-looking VITE_* vars, and new routes without an IDOR test. If a flagged line
-  is a deliberate, safe exception, add an "orch-allow: <reason>" comment on it.
+  (IDOR) test. Run the tests for the files you touched, plus the type check or linter of
+  the stack, and fix failures before reporting. Do not run the whole suite repeatedly: the
+  automated checks run the full test command once when you finish.
+$checks_rule
+$delivery_rule
 - Do not commit, push, rewrite git history, or touch the .orchestrator/ directory.
 - Never print secrets or key material.
 

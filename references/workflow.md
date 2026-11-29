@@ -25,7 +25,8 @@ Explore the repo first: existing structure, package scripts, conventions, what i
 ```markdown
 # Plan: <feature or project>
 Goal: <one paragraph: what the user gets>
-Stack decisions: <defaults from architecture.md, plus any deviation the user asked for>
+Stack: client=vite backend=node-express db=postgres delivery=plain   <!-- slugs from references/stacks.md; scripts read this line -->
+Stack decisions: <any deviation or extra decision the user made>
 Test commands: <e.g. npm run typecheck && npm run lint && npm test>
 Parallel: <e.g. T03 and T04 in worktrees after T02, or "none">
 
@@ -36,6 +37,7 @@ Parallel: <e.g. T03 and T04 in worktrees after T02, or "none">
 | T02 | Users, sessions, login + email OTP | T01     | high | todo    | 0      |         |
 | T03 | Invoices resource (scaffolded)     | T02     | high | todo    | 0      |         |
 | T04 | Settings page layout and theming   | T02     | low  | todo    | 0      |         |
+| T05 | Dockerfiles + compose (only if delivery=docker) | T03 | high | todo | 0 |         |
 
 ## Decisions and rejected findings
 - T02 r1 #3 rejected: <one-line reason>
@@ -64,8 +66,9 @@ The developer sees only the brief plus the standing contract that `delegate-dev.
 
 ## Context
 - Read first: <existing files to follow or extend>
-- Start from templates: templates/server/src/infrastructure/crypto/*, application/mfa/email-otp.service.ts, ...
-- New CRUD resource: run `scaffold-resource.sh --name <singular>` first, then adapt (fields: <list>)
+- Start from templates: templates/server/src/infrastructure/crypto/*, application/mfa/email-otp.service.ts, ... (default profile)
+- Stack profile: references/stacks/backend-<slug>.md, db-<slug>.md (non-default stacks; no templates)
+- New CRUD resource (default profile only): run `scaffold-resource.sh --name <singular>` first, then adapt (fields: <list>)
 - Depends on: T01 (scaffold)
 
 ## Requirements

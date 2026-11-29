@@ -219,6 +219,18 @@ else
   checklist_rule="CHECKLIST (go through every item; mark N/A when the diff does not touch it)"
 fi
 
+stack_line="$(stack_summary "$orch")"
+stack_docs_list="$(stack_docs "$orch" | sed 's/^/    /')"
+if stack_is_default "$orch"; then
+  checks_note="- Automated checks already passed: tests, typecheck, lint, and static rules for
+  z.strictObject, actor ids from the request, interpolated SQL, unscoped WHERE id,
+  routers without requireMfa, .only/.skip, type suppressions and raw HTML."
+else
+  checks_note="- Automated checks already passed: the project's tests, plus static rules for JS/TS
+  files only (.only/.skip, type suppressions, raw HTML). Nothing automated covers
+  ownership scoping, strict input validation or MFA on this stack: check those yourself."
+fi
+
 cat > "$prompt_file" <<EOF
 You are the REVIEWER and BUG HUNTER on an orchestrated team. A developer model
 implemented the task below. The orchestrator routes your findings back to the
@@ -234,11 +246,12 @@ HARD RULES
   ls-files, blame).
 - Report real, actionable defects only. Every finding needs a concrete failure
   scenario. Skip style preferences unless they hide a bug.
-- Automated checks already passed: tests, typecheck, lint, and static rules for
-  z.strictObject, actor ids from the request, interpolated SQL, unscoped WHERE id,
-  routers without requireMfa, .only/.skip, type suppressions and raw HTML. Lines
-  marked "orch-allow" were exempted on purpose; judge whether each exemption is safe.
-  Spend your time on logic, ownership, crypto and flow bugs that those cannot see.
+- Stack chosen for this project: $stack_line
+  Judge the code by that stack's idioms. Profile notes (read the ones the diff touches):
+$stack_docs_list
+$checks_note
+  Lines marked "orch-allow" were exempted on purpose; judge whether each exemption is
+  safe. Spend your time on logic, ownership, crypto and flow bugs that those cannot see.
 
 $scope
 

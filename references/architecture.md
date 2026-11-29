@@ -1,7 +1,9 @@
 # Stack and architecture
 
 Default stack: **React + Vite SPA** (TypeScript, Tailwind CSS v4, Motion, Zustand, TanStack Query) → **Vite proxy** → **Express 5** API (TypeScript, Clean Architecture) → **PostgreSQL**.
-For a new app the orchestrator asks the user to pick Vite (default) or **Next.js** (SSR/SEO). Express stays the API either way (see §6).
+For a new app the orchestrator asks the user for the client, backend, database and delivery (Docker or plain build); see `references/stacks.md`. Express stays the API for the Next.js client (see §6).
+
+> This file describes the **default profile** (`client=vite backend=node-express db=postgres`). For any other choice, the layering (§2), the state split (§5) and the testing rules still apply in spirit, but package names, file layout, migrations and commands come from the profile files in `references/stacks/` and from `references/delivery.md`.
 
 ## 1. Repository layout
 

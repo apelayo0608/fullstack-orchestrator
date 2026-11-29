@@ -70,6 +70,47 @@ plan_risk() {
   ' "$orch/plan.md"
 }
 
+# --- Stack choice ---------------------------------------------------------------
+# plan.md carries one line:  Stack: client=vite backend=node-express db=postgres delivery=plain
+# A missing line or key means the default profile (vite + node-express + postgres, plain build).
+
+# plan_stack <orch> <client|backend|db|delivery>: the chosen slug, or the default.
+plan_stack() {
+  local orch=$1 key=$2 def val=""
+  case "$key" in
+    client) def=vite ;; backend) def=node-express ;; db) def=postgres ;; delivery) def=plain ;;
+    *) die "unknown stack key: $key" ;;
+  esac
+  if [[ -f $orch/plan.md ]]; then
+    val="$(grep -m1 -i '^Stack:' "$orch/plan.md" | tr ' ,;' '\n\n\n' | sed -n "s/^$key=//p" | head -n 1 | tr 'A-Z' 'a-z')" || true
+  fi
+  [[ $val == *'<'* ]] && val=""   # template placeholder
+  [[ $val =~ ^[a-z0-9-]*$ ]] || die "invalid $key in plan.md Stack: line: $val"
+  echo "${val:-$def}"
+}
+
+# stack_is_default <orch>: true when the Express + Postgres templates and static rules apply.
+stack_is_default() {
+  [[ $(plan_stack "$1" backend) == node-express ]]
+}
+
+# stack_docs <orch>: the profile files that exist for the chosen client, backend, db and delivery.
+stack_docs() {
+  local orch=$1 f
+  for f in "references/stacks/client-$(plan_stack "$orch" client).md" \
+           "references/stacks/backend-$(plan_stack "$orch" backend).md" \
+           "references/stacks/db-$(plan_stack "$orch" db).md" \
+           "references/delivery.md"; do
+    [[ -f $SKILL_DIR/$f ]] && echo "$SKILL_DIR/$f"
+  done
+  return 0
+}
+
+# stack_summary <orch>: one line for prompts.
+stack_summary() {
+  echo "client=$(plan_stack "$1" client) backend=$(plan_stack "$1" backend) db=$(plan_stack "$1" db) delivery=$(plan_stack "$1" delivery)"
+}
+
 # Create .orchestrator/ and keep it out of git without touching tracked files.
 ensure_workspace() {
   local repo=$1 exclude

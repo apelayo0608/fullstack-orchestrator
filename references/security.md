@@ -1,6 +1,6 @@
 # Security standards
 
-These defaults are non-negotiable unless the user explicitly overrides one. Templates live in `templates/server/src/`.
+These defaults are non-negotiable unless the user explicitly overrides one. Templates live in `templates/server/src/` (TypeScript/Express/Postgres). The requirements are stack-independent: on another stack the developer ports the design with that stack's libraries (see `references/stacks/`), and the code samples and names here (`req.actor`, `requireMfa`, `z.strictObject`, `VITE_*`, `$1` placeholders) map to the profile's equivalents.
 
 ## 1. AES-256-GCM field encryption (default for sensitive data at rest)
 

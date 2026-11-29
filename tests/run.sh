@@ -76,5 +76,42 @@ out="$("$ROOT/scripts/watch-changes.sh" --task T01 --summary)"
 grep -q ' D gone.txt' <<< "$out" || fail "deleted file not marked D: $out"
 ok "deleted files are marked D"
 
+# 5. stack choice: parsing, defaults, contract wording, check.sh gating, scaffold guard
+source "$ROOT/scripts/lib.sh"
+d3="$TMP/c"; make_repo "$d3"
+[[ "$(plan_stack "$d3/.orchestrator" backend)" == node-express ]] || fail "default backend"
+[[ "$(plan_stack "$d3/.orchestrator" delivery)" == plain ]] || fail "default delivery"
+sed -i.bak 's/^Test commands: true/Stack: client=flutter backend=python db=mysql delivery=docker\nTest commands: true/' "$d3/.orchestrator/plan.md"
+[[ "$(plan_stack "$d3/.orchestrator" backend)" == python ]] || fail "parsed backend"
+[[ "$(plan_stack "$d3/.orchestrator" db)" == mysql ]] || fail "parsed db"
+[[ "$(plan_stack "$d3/.orchestrator" delivery)" == docker ]] || fail "parsed delivery"
+ok "plan.md Stack: line is parsed, with defaults"
+
+ORCH_DEV_CMD="bash $ROOT/tests/fake-dev.sh" "$ROOT/scripts/delegate-dev.sh" --task T01 --repo "$d3" --no-check > "$TMP/dev3.out" 2>&1 \
+  || fail "delegate-dev (python/docker) failed: $(tail -n 25 "$TMP/dev3.out")"
+prompt="$(cat "$d3"/.orchestrator/logs/T01*prompt* 2>/dev/null || true)"
+if [[ -n $prompt ]]; then
+  grep -q 'backend-python.md' <<< "$prompt" || fail "contract lacks the python profile"
+  grep -q 'Delivery is DOCKER' <<< "$prompt" || fail "contract lacks the docker rule"
+  grep -q 'no code templates' <<< "$prompt" || fail "contract lacks the no-templates note"
+  grep -q 'scaffold-resource.sh --name' <<< "$prompt" && fail "non-default stack must not offer the scaffold"
+  ok "developer contract follows the chosen stack"
+else
+  echo "skip - prompt log not found; contract wording not checked"
+fi
+
+if "$ROOT/scripts/scaffold-resource.sh" --name invoice --repo "$d3" > "$TMP/sc.out" 2>&1; then fail "scaffold should refuse a python backend"; fi
+grep -q 'Express' "$TMP/sc.out" || fail "scaffold refusal message: $(cat "$TMP/sc.out")"
+ok "scaffold refuses non-default stacks"
+
+# check.sh: an unscoped Postgres-style query fires on the default stack, not on python+mysql
+mkdir -p "$d3/api" && printf 'rows = db.run("SELECT * FROM notes WHERE id = $1")\n' > "$d3/api/note.repository.ts"
+"$ROOT/scripts/check.sh" --task T01 --repo "$d3" --static-only > "$TMP/ck3.out" 2>&1 || true
+grep -q 'unscoped-query' "$TMP/ck3.out" && fail "express rule fired on a python backend"
+sed -i.bak 's/^Stack: .*/Stack: client=vite backend=node-express db=postgres delivery=plain/' "$d3/.orchestrator/plan.md"
+"$ROOT/scripts/check.sh" --task T01 --repo "$d3" --static-only > "$TMP/ck4.out" 2>&1 || true
+grep -q 'unscoped-query' "$TMP/ck4.out" || fail "express rule did not fire on the default stack: $(cat "$TMP/ck4.out")"
+ok "check.sh gates Express/Postgres rules by stack"
+
 echo
 echo "all tests passed"

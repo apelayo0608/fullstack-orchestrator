@@ -1,0 +1,10 @@
+# Client: Flutter (Dart)
+
+No templates.
+- Layout: `apps/mobile/lib/{domain,application,infrastructure,presentation}`; state with Riverpod (server state via async providers, UI state in notifiers) or BLoC; `dio` or `http` for the API.
+- Secrets: nothing secret in the app (assume it can be decompiled). Tokens in `flutter_secure_storage`. HTTPS only; consider certificate pinning for high-risk apps. `--dart-define` values are not secret.
+- Auth/MFA screens for TOTP and email OTP against the API; the API still enforces ownership.
+- Motion: respect `MediaQuery.disableAnimations`.
+- Tests: `flutter test` (unit and widget), `integration_test` for flows.
+- Test command: `flutter analyze && flutter test`.
+- Delivery: Docker covers the API and DB only; the app is built with `flutter build` (plain).

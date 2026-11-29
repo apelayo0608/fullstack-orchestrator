@@ -1,7 +1,7 @@
 {
   "name": "fullstack-orchestrator",
   "version": "1.1.0",
-  "description": "Claude Code + Codex skill: plan-and-delegate orchestration with DeepSeek (OpenCode) as developer and a cross-vendor read-only reviewer.",
+  "description": "Claude Code, Codex and Antigravity skill: plan-and-delegate orchestration of full-stack apps (choose client, backend, database and Docker or plain build) with a configurable developer model and a cross-vendor read-only reviewer.",
   "private": true,
   "repository": {
     "type": "git",
