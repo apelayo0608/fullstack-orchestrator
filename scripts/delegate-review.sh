@@ -180,7 +180,7 @@ require_cmd "${cmd[0]}"
 
 checklist="$(awk '/^## Reviewer checklist/ {f=1; next} f && /^## / {exit} f' "$SKILL_DIR/references/security.md")"
 if [[ $risk == low ]]; then
-  checklist="$(grep -E '\*\*(Correctness|Architecture|Frontend behaviour|Tests and build):\*\*' <<<"$checklist")"
+  checklist="$(grep -E '\*\*(Correctness|Architecture|Frontend behaviour|Mobile view|Tests and build):\*\*' <<<"$checklist")"
 fi
 
 if [[ $mode == delta ]]; then

@@ -9,3 +9,4 @@ No templates.
 - Tests: JUnit + Turbine for ViewModels, Compose UI tests.
 - Test command: `./gradlew lintDebug testDebugUnitTest`.
 - Delivery: Docker covers the API and DB only; the app builds with Gradle in Android Studio (plain).
+- Mobile: small phones first, then tablets, foldables and rotation (`WindowSizeClass`, adaptive layouts); edge-to-edge with `WindowInsets` (status bar, nav bar, IME), 48 dp touch targets, `sp` text that scales.

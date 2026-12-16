@@ -8,3 +8,4 @@ No templates.
 - Tests: `flutter test` (unit and widget), `integration_test` for flows.
 - Test command: `flutter analyze && flutter test`.
 - Delivery: Docker covers the API and DB only; the app is built with `flutter build` (plain).
+- Mobile: design for small phones first, then tablets and rotation; `SafeArea`, `LayoutBuilder`/`MediaQuery` breakpoints, 48 dp touch targets, forms scroll above the keyboard (`resizeToAvoidBottomInset`), test with large text scale.

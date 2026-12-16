@@ -12,6 +12,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err?.type === 'entity.too.large') return void res.status(413).json({ error: 'payload_too_large' });
 
   // DecryptionError lands here too: it means tampering or a key problem, so alert on it.
-  console.error(JSON.stringify({ level: 'error', msg: 'unhandled', name: err?.name, method: req.method, path: req.path }));
+  // Replace with the injected Logger port (security.md §7) and audit 'security.decryption_failure' (§6).
+  console.error(JSON.stringify({ level: 'error', msg: 'unhandled', name: err?.name, method: req.method, path: req.path })); // orch-allow: until the Logger port is wired
   res.status(500).json({ error: 'internal_error' });
 };

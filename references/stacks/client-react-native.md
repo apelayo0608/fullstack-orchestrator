@@ -8,3 +8,4 @@ No templates (reuse the TanStack Query + Zustand split from `references/architec
 - Tests: Jest + `@testing-library/react-native`; type check with `tsc --noEmit`.
 - Test command: `npx tsc --noEmit && npx expo lint && npx jest`.
 - Delivery: Docker covers the API and DB only; the app is built with EAS or `expo run:*` (plain).
+- Mobile: design for small phones first, then tablets and rotation; wrap screens in `SafeAreaView`/`react-native-safe-area-context`, use `KeyboardAvoidingView` for forms, 44 pt touch targets, respect font scaling (`allowFontScaling`, test at large text).

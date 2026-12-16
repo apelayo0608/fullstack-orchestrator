@@ -113,5 +113,22 @@ sed -i.bak 's/^Stack: .*/Stack: client=vite backend=node-express db=postgres del
 grep -q 'unscoped-query' "$TMP/ck4.out" || fail "express rule did not fire on the default stack: $(cat "$TMP/ck4.out")"
 ok "check.sh gates Express/Postgres rules by stack"
 
+# check.sh: server console.* and audit_logs mutations are flagged; the Logger call is not
+printf "console.log('x');\nawait db.query('DELETE FROM audit_logs WHERE seq = \$1', [1]);\nlogger.info({}, 'ok');\n" > "$d3/api/audit.repository.ts"
+"$ROOT/scripts/check.sh" --task T01 --repo "$d3" --static-only > "$TMP/ck5.out" 2>&1 || true
+grep -q 'server-console' "$TMP/ck5.out" || fail "server-console rule did not fire: $(cat "$TMP/ck5.out")"
+grep -q 'audit-mutation' "$TMP/ck5.out" || fail "audit-mutation rule did not fire: $(cat "$TMP/ck5.out")"
+[[ $(grep -c 'server-console' "$TMP/ck5.out") == 1 ]] || fail "server-console fired on the Logger call"
+ok "check.sh flags server console.* and audit_logs mutations"
+
+# check.sh: mobile rules flag zoom lock and 100vh in client code, not dvh
+mkdir -p "$d3/web"
+printf 'const m = "user-scalable=no";\nconst a = <div className="min-h-screen">x</div>;\nconst b = <div className="min-h-dvh">y</div>;\n' > "$d3/web/page.tsx"
+"$ROOT/scripts/check.sh" --task T01 --repo "$d3" --static-only > "$TMP/ck6.out" 2>&1 || true
+grep -q 'zoom-lock' "$TMP/ck6.out" || fail "zoom-lock rule did not fire: $(cat "$TMP/ck6.out")"
+grep -q 'vh-height' "$TMP/ck6.out" || fail "vh-height rule did not fire: $(cat "$TMP/ck6.out")"
+[[ $(grep -c 'vh-height' "$TMP/ck6.out") == 1 ]] || fail "vh-height fired on min-h-dvh"
+ok "check.sh flags mobile-hostile viewport code"
+
 echo
 echo "all tests passed"

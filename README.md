@@ -10,7 +10,7 @@ A shared skill for **Claude Code**, **Codex** and **Antigravity**. It turns the 
 
 Every role's **provider, model and thinking level** can be changed (see [Swap models](#swap-models)). Developer and reviewer providers can be `opencode`, `claude`, `codex` or `antigravity` (Google's Antigravity CLI, for Gemini 4).
 
-Default stack and security rules: React/Vite (or Next) · Express 5 · PostgreSQL · Vite proxy · Zustand + TanStack Query · Clean Architecture · MFA (email OTP + TOTP) · Tailwind v4 · Motion. The rules are AES-256-GCM field encryption and IDOR protection (owner-scoped data access) by default.
+Default stack and security rules: React/Vite (or Next) · Express 5 · PostgreSQL · Vite proxy · Zustand + TanStack Query · Clean Architecture · MFA (email OTP + TOTP) · Tailwind v4 · Motion · mobile-first UI (every screen works on a phone). The rules are AES-256-GCM field encryption and IDOR protection (owner-scoped data access) by default. Every app also gets forgot/reset password, user management (self-service plus an admin console, including MFA reset), an append-only audit log, and structured server logs written to one file per day, compressed (gzip or zip) and kept outside the web root.
 
 ### Choosing the stack
 

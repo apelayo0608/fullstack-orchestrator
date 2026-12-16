@@ -22,7 +22,7 @@ Keep the user's existing layout when one exists.
 ```
 apps/api/src/
   domain/            entities, value objects, domain errors, repository interfaces (ports)
-  application/       use cases, policies (ownership), service ports (FieldEncryptor, Mailer, Totp, OtpCrypto)
+  application/       use cases, policies (ownership), service ports (FieldEncryptor, Mailer, Totp, OtpCrypto, PasswordHasher, TokenHasher, AuditLogger, Logger)
   infrastructure/    pg repositories, crypto (AES-GCM, key ring, blind index, TOTP), mailer, config
   interface/http/    express app, routes, zod schemas, middleware, error handler
   main.ts            composition root: load config → build pool, key ring, repos → use cases → createApp → listen
@@ -100,6 +100,18 @@ New user-owned CRUD resources start from `scripts/scaffold-resource.sh --name <s
 
 ### 4.6 Forms and UX
 `react-hook-form` + `@hookform/resolvers/zod`, reusing the same zod schemas as the API where practical. Every data view has loading, error and empty states. Forms show field-level errors from `ApiError.issues`. Use accessible labels and visible focus states.
+
+### 4.7 Mobile view (always considered)
+Every screen is built mobile-first: base styles target a phone, and `sm:`/`md:`/`lg:` Tailwind breakpoints add tablet and desktop layouts. Never ship a desktop-only screen.
+- **Viewport:** `index.html` has `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`. Never set `user-scalable=no` or `maximum-scale=1`; users must be able to zoom.
+- **Width:** usable at 360 px with no horizontal page scroll. Use flex/grid with `min-w-0`, wrap or truncate long text, and fluid widths instead of fixed pixels.
+- **Height:** use `h-dvh`/`min-h-dvh` (or `100dvh`), not `100vh`/`h-screen`, so mobile browser toolbars don't cut content off. Pad fixed headers and bottom bars with `env(safe-area-inset-*)`.
+- **Touch:** targets at least 44×44 px with spacing between them; no hover-only actions (give every hover affordance a tap or visible equivalent); keep tap gestures simple and don't rely on drag alone.
+- **Forms:** inputs at least 16 px font so iOS doesn't zoom on focus; correct `type`, `inputmode` and `autocomplete` (OTP: `inputmode="numeric" autocomplete="one-time-code"`); the focused field scrolls into view above the on-screen keyboard; primary actions stay reachable.
+- **Patterns:** navigation collapses to a bottom bar or a drawer on phones; tables become stacked cards or a horizontally scrollable region; dialogs become full-screen or bottom sheets; admin console, audit-log viewer and MFA/login screens are all included.
+- **Performance:** lazy-load routes and images, size images responsively, and keep animations to `transform`/`opacity` (§4.5).
+- **Verify:** the developer checks each UI task at 360×800, 768×1024 and a desktop width (browser device mode or Playwright viewports) and says so in the report. Add a Playwright test at a phone viewport for the login + MFA flow when Playwright is used.
+- Template: `templates/client/src/index.css` (dynamic-viewport and safe-area helpers).
 
 ## 5. Testing and quality gates
 - API: vitest + supertest against a real Postgres (Testcontainers or a per-run database). IDOR suite per resource. Unit tests for crypto, TOTP and use cases.

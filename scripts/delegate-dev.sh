@@ -166,7 +166,7 @@ if stack_is_default "$orch"; then
   They flag z.object in server code, actor ids read from req.body/query/params,
   interpolated SQL, \"WHERE id = \$n\" without owner_id in repositories, /api routers
   mounted without requireMfa, .only/.skip, @ts-ignore and any, dangerouslySetInnerHTML,
-  secret-looking VITE_* vars, and new routes without an IDOR test. If a flagged line
+  secret-looking VITE_* vars, viewport zoom locks, 100vh/h-screen heights, and new routes without an IDOR test. If a flagged line
   is a deliberate, safe exception, add an \"orch-allow: <reason>\" comment on it."
 else
   templates_rule="- There are no code templates for this stack. The templates in $SKILL_DIR/templates/
@@ -225,6 +225,15 @@ $templates_rule
     * Inputs are validated with a strict schema (unknown keys rejected); queries are
       parameterized.
     * Clean Architecture dependency rule: domain <- application <- infrastructure/interface.
+    * Mobile view: every UI you build is mobile-first and works on a phone (360 px wide,
+      no horizontal scroll, 44 px touch targets, no hover-only actions, dvh not 100vh,
+      safe areas, 16 px inputs, zoom allowed). Native clients: small screens, safe areas,
+      keyboard, large text. See architecture.md section 4.7; check it and say so in the report.
+    * Forgot/reset password, user management (self-service + admin console,
+      including self-service and admin MFA reset), the
+      append-only audit log and daily compressed server logs outside the web root
+      follow security.md sections 3.6, 3.7, 6 and 7. Never log or audit passwords,
+      tokens, OTPs, secrets, request bodies or emails.
 - Write or update tests. Every new or changed resource endpoint needs a cross-user
   (IDOR) test. Run the tests for the files you touched, plus the type check or linter of
   the stack, and fix failures before reporting. Do not run the whole suite repeatedly: the
@@ -240,6 +249,7 @@ Finish your final message with this section, exactly:
 - Status: done | partial | blocked
 - Files changed: <paths>
 - Tests: <commands run and results>
+- Mobile: <viewports checked (e.g. 360x800, 768x1024, desktop), or "no UI">
 - Security notes: <encryption, ownership, MFA decisions; every orch-allow you added>
 - Open questions: <or "none">
 

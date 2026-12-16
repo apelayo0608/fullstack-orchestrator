@@ -83,6 +83,10 @@ findings="$(git -C "$main" diff -U0 --no-color --no-ext-diff "$base" "$(worktree
       "raw-html"           => q{dangerouslySetInnerHTML},
       "client-secret"      => q{secret-looking VITE_* variable; anything VITE_* ships to the browser},
       "missing-idor-test"  => q{new routes file but no added test mentions IDOR / cross-user},
+      "zoom-lock"          => q{viewport zoom disabled (user-scalable=no / maximum-scale=1); users must be able to zoom},
+      "vh-height"          => q{100vh / h-screen / min-h-screen; use dvh (h-dvh, min-h-dvh) so mobile browser toolbars do not clip content},
+      "server-console"     => q{console.* in server code; use the structured Logger port (redacted, daily files under LOG_DIR)},
+      "audit-mutation"     => q{UPDATE/DELETE/TRUNCATE on audit_logs; the audit log is append-only},
     );
   }
   sub hit { my ($rule, $text) = @_; $text =~ s/^\s+|\s+$//g; $text = substr($text, 0, 160);
@@ -113,6 +117,10 @@ findings="$(git -C "$main" diff -U0 --no-color --no-ext-diff "$base" "$(worktree
   hit("focused-or-skipped", $l) if $l =~ /\b(it|test|describe)\.(only|skip)\(|\b[fx](it|describe)\(/;
   hit("type-suppression", $l) if $l =~ /\@ts-(ignore|nocheck)\b|\bas any\b|:\s*any\b|<any>/;
   hit("raw-html", $l) if $l =~ /dangerouslySetInnerHTML/;
+  hit("server-console", $l) if $express && !$client && !$test && $l =~ /\bconsole\.(log|info|debug|warn|error)\(/;
+  hit("audit-mutation", $l) if !$test && $file !~ /migrations?\// && $l =~ /\b(UPDATE|DELETE\s+FROM|TRUNCATE)\s+(TABLE\s+)?audit_logs\b/i;
+  hit("zoom-lock", $l) if $client && $l =~ /user-scalable\s*=\s*(no|0)|userScalable\s*:\s*false|maximum-scale\s*=\s*1(\.0)?\b/;
+  hit("vh-height", $l) if $client && !$test && $l =~ /\b100vh\b|(?<![\w-])(min-|max-)?h-screen\b/;
   hit("client-secret", $l) if $vite && $l =~ /\bVITE_\w*(SECRET|PRIVATE|PASSWORD|PEPPER|TOKEN|API_KEY)/;
   END {
     unless ($idor_test || !$express) { for my $f (sort keys %routes) { $file = $f; $ln = 1; hit("missing-idor-test", "(new file)"); } }

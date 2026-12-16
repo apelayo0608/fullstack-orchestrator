@@ -35,9 +35,12 @@ Parallel: <e.g. T03 and T04 in worktrees after T02, or "none">
 |-----|------------------------------------|---------|------|---------|--------|---------|
 | T01 | Scaffold api + web, Vite proxy      | -       | high | todo    | 0      |         |
 | T02 | Users, sessions, login + email OTP | T01     | high | todo    | 0      |         |
-| T03 | Invoices resource (scaffolded)     | T02     | high | todo    | 0      |         |
-| T04 | Settings page layout and theming   | T02     | low  | todo    | 0      |         |
-| T05 | Dockerfiles + compose (only if delivery=docker) | T03 | high | todo | 0 |         |
+| T03 | Server logger (daily files, compressed, LOG_DIR) + audit log | T01 | high | todo | 0 |      |
+| T04 | Forgot / reset password + self-service /me | T02, T03 | high | todo | 0 |         |
+| T05 | Admin user management console      | T04     | high | todo    | 0      |         |
+| T06 | Invoices resource (scaffolded)     | T02     | high | todo    | 0      |         |
+| T07 | Settings page layout and theming   | T02     | low  | todo    | 0      |         |
+| T08 | Dockerfiles + compose (only if delivery=docker) | T06 | high | todo | 0 |         |
 
 ## Decisions and rejected findings
 - T02 r1 #3 rejected: <one-line reason>
@@ -50,7 +53,7 @@ Parallel: <e.g. T03 and T04 in worktrees after T02, or "none">
 
 Risk (`high` | `low` | `none`) decides how much review a task gets; see SKILL.md §3. Keep `high` for anything near auth, MFA, crypto, sessions, migrations or user-owned data.
 
-Task sizing: one vertical slice per task (migration → repository → use case → route → hook → UI → tests) that a reviewer can judge from one diff, typically under ~400 changed lines (review time grows faster than diff size; split anything bigger). Put scaffolding, auth/MFA and crypto infrastructure in early tasks, because later tasks depend on them.
+Task sizing: one vertical slice per task (migration → repository → use case → route → hook → UI → tests) that a reviewer can judge from one diff, typically under ~400 changed lines (review time grows faster than diff size; split anything bigger). Put scaffolding, auth/MFA and crypto infrastructure in early tasks, because later tasks depend on them. Every new app's plan includes the always-on account features from `security.md` (§3.6 password reset, §3.7 user management, §6 audit log, §7 server logs) as their own `high` tasks; for an existing app, add the ones it lacks only when the user agrees.
 
 Show the plan to the user before the first delegation when the scope is new or large.
 
@@ -80,9 +83,14 @@ The developer sees only the brief plus the standing contract that `delegate-dev.
 - Ownership: <which resources, which repository methods>
 - MFA/session: <relevant rules from security.md §3>
 
+## Mobile requirements (every UI task; omit only for API-only tasks)
+- Mobile-first; works at 360 px wide with no horizontal scroll, 44 px touch targets, no hover-only actions
+- <screen-specific adaptation, e.g. table becomes cards, dialog becomes a full-screen sheet, nav becomes a bottom bar>
+
 ## Acceptance criteria
 - [ ] <observable result, e.g. POST /api/auth/login returns { methods } and sets an mfa_pending cookie>
 - [ ] Cross-user tests for <resources>
+- [ ] UI checked at 360×800, 768×1024 and desktop width (stated in the report)
 - [ ] `<test commands>` pass
 
 ## Out of scope

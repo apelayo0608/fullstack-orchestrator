@@ -9,3 +9,4 @@ No templates. Use the `write-swift` skill's guidance where available.
 - Tests: Swift Testing / XCTest.
 - Test command: `xcodebuild test -scheme <Scheme> -destination 'platform=iOS Simulator,name=<device>'` (or `swift test` for packages).
 - Delivery: Docker covers the API and DB only; the app builds with Xcode (plain).
+- Mobile: iPhone SE size first, then Pro Max, iPad and rotation; respect safe areas and the keyboard, 44 pt touch targets, Dynamic Type (test at the largest sizes), `ViewThatFits`/size classes for adaptive layouts.
