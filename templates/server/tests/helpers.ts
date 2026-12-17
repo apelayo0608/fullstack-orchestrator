@@ -13,6 +13,8 @@ export interface TestUser {
  * Build the real app (real middleware, real repositories) against a disposable
  * Postgres database, e.g. Testcontainers or a per-run schema. Do not mock the
  * repositories in IDOR tests: the owner filter in SQL is what is under test.
+ * Use trustProxy: 1 (rate-limit tests set X-Forwarded-For) and the in-memory
+ * limiter store (omit rateLimits.store), built fresh for every call.
  */
 export async function buildTestApp(): Promise<Express> {
   throw new Error('buildTestApp: wire the composition root to a test database for this project');

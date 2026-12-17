@@ -5,6 +5,8 @@ declare global {
     interface Request {
       /** Set only by requireAuth. Handlers read it through actorOf(req). */
       actor?: Actor;
+      /** Set by the requestId middleware; goes into logs and audit rows. */
+      requestId?: string;
     }
   }
 }

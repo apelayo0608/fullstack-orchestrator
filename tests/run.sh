@@ -130,5 +130,12 @@ grep -q 'vh-height' "$TMP/ck6.out" || fail "vh-height rule did not fire: $(cat "
 [[ $(grep -c 'vh-height' "$TMP/ck6.out") == 1 ]] || fail "vh-height fired on min-h-dvh"
 ok "check.sh flags mobile-hostile viewport code"
 
+# check.sh: API router without the per-user limiter, and trust proxy = true, are flagged
+printf "app.use('/api/invoices', requireAuth(sessions), requireMfa, invoicesRouter(i));\napp.use('/api/notes', requireAuth(sessions), requireMfa, limits.user, notesRouter(n));\napp.set('trust proxy', true);\napp.set('trust proxy', 1);\n" > "$d3/api/app.ts"
+"$ROOT/scripts/check.sh" --task T01 --repo "$d3" --static-only > "$TMP/ck7.out" 2>&1 || true
+[[ $(grep -c 'route-without-limit' "$TMP/ck7.out") == 1 ]] || fail "route-without-limit should fire once: $(cat "$TMP/ck7.out")"
+[[ $(grep -c 'trust-proxy-true' "$TMP/ck7.out") == 1 ]] || fail "trust-proxy-true should fire once: $(cat "$TMP/ck7.out")"
+ok "check.sh flags missing per-user limits and permissive trust proxy"
+
 echo
 echo "all tests passed"

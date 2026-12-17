@@ -10,3 +10,4 @@ No templates.
 - Test command: `./gradlew lintDebug testDebugUnitTest`.
 - Delivery: Docker covers the API and DB only; the app builds with Gradle in Android Studio (plain).
 - Mobile: small phones first, then tablets, foldables and rotation (`WindowSizeClass`, adaptive layouts); edge-to-edge with `WindowInsets` (status bar, nav bar, IME), 48 dp touch targets, `sp` text that scales.
+- Auth transport and limits (`security.md` §4.2, §4.1): log in with `client: "native"`, keep the returned session token in secure storage and send it as `Authorization: Bearer`; clear it on logout and on 401. On 429, show the wait from `Retry-After` and never retry automatically.

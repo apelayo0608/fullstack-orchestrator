@@ -23,10 +23,23 @@ export interface SessionStore {
  */
 export const SESSION_COOKIE = '__Host-sid';
 
+const BEARER = /^Bearer ([A-Za-z0-9_-]{32,128})$/;
+
+/**
+ * Browsers send the cookie. Native mobile clients (no cookie jar) send the same
+ * opaque token as `Authorization: Bearer <token>`, kept in Keychain / Keystore /
+ * secure storage. Both resolve through the same server-side session row.
+ */
+export function sessionTokenOf(req: Request): string | undefined {
+  const cookie: unknown = req.cookies?.[SESSION_COOKIE];
+  if (typeof cookie === 'string') return cookie;
+  return BEARER.exec(req.get('authorization') ?? '')?.[1];
+}
+
 export function requireAuth(sessions: SessionStore): RequestHandler {
   return async (req, _res, next) => {
-    const token: unknown = req.cookies?.[SESSION_COOKIE];
-    if (typeof token !== 'string' || token.length < 32) throw new UnauthorizedError();
+    const token = sessionTokenOf(req);
+    if (token === undefined || token.length < 32) throw new UnauthorizedError();
     const session = await sessions.get(token);
     if (!session || session.expiresAt.getTime() <= Date.now()) throw new UnauthorizedError();
     req.actor = { userId: session.userId, role: session.role, mfaVerified: session.mfaVerified };

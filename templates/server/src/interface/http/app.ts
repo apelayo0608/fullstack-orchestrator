@@ -1,12 +1,14 @@
 import cookieParser from 'cookie-parser';
 import express, { type Express } from 'express';
-import { rateLimit } from 'express-rate-limit';
-import helmet from 'helmet';
 import type { NoteUseCases } from '../../application/notes/note.use-cases.ts';
 import { errorHandler } from './middleware/error-handler.ts';
+import { createRateLimits, type RateLimitDeps } from './middleware/rate-limit.ts';
+import { requestId } from './middleware/request-id.ts';
 import { requireAuth, type SessionStore } from './middleware/require-auth.ts';
+import { requireJson } from './middleware/require-json.ts';
 import { requireMfa } from './middleware/require-mfa.ts';
 import { sameOriginWrites } from './middleware/same-origin-writes.ts';
+import { securityHeaders } from './middleware/security-headers.ts';
 import { notesRouter } from './routes/notes.routes.ts';
 
 export interface AppDeps {
@@ -14,22 +16,43 @@ export interface AppDeps {
   notes: NoteUseCases;
   /** Origins allowed to send state-changing requests, e.g. ['http://localhost:5173']. */
   appOrigins: readonly string[];
+  /**
+   * TRUST_PROXY: hop count (1 behind one nginx/Caddy/ALB) or the proxy addresses
+   * ('loopback, 10.0.0.0/8'); false when clients connect directly. Never `true`:
+   * it lets any client set X-Forwarded-For and dodge every per-IP limit.
+   */
+  trustProxy: number | string | false;
+  /** true in production (HTTPS); sends HSTS. */
+  hsts: boolean;
+  rateLimits: RateLimitDeps;
 }
 
 /** Built by the composition root (src/main.ts), which wires infrastructure into use cases. */
-export function createApp({ sessions, notes, appOrigins }: AppDeps): Express {
+export function createApp({ sessions, notes, appOrigins, trustProxy, hsts, rateLimits }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
-  // Behind a real reverse proxy in production, set app.set('trust proxy', 1) so rate limits see client IPs.
+  app.set('trust proxy', trustProxy);
+  const limits = createRateLimits(rateLimits);
 
-  app.use(helmet());
-  app.use(express.json({ limit: '100kb' }));
+  app.use(requestId({ trustUpstream: trustProxy !== false }));
+  app.use(securityHeaders({ hsts }));
+  app.use('/api', limits.api); // before body parsing, so floods are cheap to reject
+  app.use(requireJson);
+  app.use(express.json({ limit: '100kb', strict: true }));
   app.use(cookieParser());
-  app.use('/api', rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false }));
   app.use('/api', sameOriginWrites(appOrigins));
 
-  // Auth routes (/api/auth/login, /api/auth/mfa/*) get a much stricter limiter, e.g. 10 / 15 min per IP + account.
-  app.use('/api/notes', requireAuth(sessions), requireMfa, notesRouter(notes));
+  // Anonymous auth routes: limiters run first and call next() into the auth router.
+  app.post('/api/auth/login', limits.login);
+  app.post('/api/auth/password/forgot', limits.passwordForgot);
+  app.post('/api/auth/password/reset', limits.passwordReset);
+  // Session-keyed limits go inside the auth/me routers, after requireAuth:
+  //   router.post('/mfa/verify', limits.mfaVerify, handler)
+  //   router.post('/mfa/email/send', limits.otpSend, handler)
+  //   router.post('/me/mfa/reset', requireMfa, limits.stepUp, handler)   (also /me/password, TOTP disable)
+  // app.use('/api/auth', authRouter({ ..., sessions, limits }));
+
+  app.use('/api/notes', requireAuth(sessions), requireMfa, limits.user, notesRouter(notes));
 
   app.use('/api', (_req, res) => void res.status(404).json({ error: 'not_found' }));
   app.use(errorHandler);

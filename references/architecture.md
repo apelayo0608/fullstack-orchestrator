@@ -52,7 +52,7 @@ apps/api/tests/          vitest + supertest against a real disposable Postgres
 ```
 `erasableSyntaxOnly` rules out enums, namespaces (except `declare`) and constructor parameter properties. Use union types, plain objects and explicit fields.
 
-Core packages: `express@5` (async errors propagate natively), `zod@4`, `pg`, `helmet`, `express-rate-limit`, `cookie-parser`, `argon2`, `uuid` (v7), `vitest`, `supertest`.
+Core packages: `express@5` (async errors propagate natively), `zod@4`, `pg`, `helmet`, `express-rate-limit@8` (plus `rate-limit-redis` with more than one API instance), `cookie-parser`, `argon2`, `uuid` (v7), `vitest`, `supertest`.
 
 ## 3. PostgreSQL
 - Plain SQL migrations, numbered and forward-only, applied by a small runner or `node-pg-migrate`. Never edit an applied migration.

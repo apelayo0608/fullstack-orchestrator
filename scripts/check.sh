@@ -78,6 +78,8 @@ findings="$(git -C "$main" diff -U0 --no-color --no-ext-diff "$base" "$(worktree
       "sql-interpolation"  => q{SQL built with ${...} interpolation; use $N parameters},
       "unscoped-query"     => q{query by id without owner_id/user_id in the same WHERE clause (IDOR)},
       "route-without-mfa"  => q{API router mounted without requireMfa},
+      "route-without-limit" => q{API router mounted without the per-user rate limiter (limits.user)},
+      "trust-proxy-true"   => q{trust proxy set to true lets any client spoof X-Forwarded-For and bypass per-IP limits; use a hop count or proxy addresses},
       "focused-or-skipped" => q{focused or skipped test (.only/.skip) left in},
       "type-suppression"   => q{type checking silenced (@ts-ignore, @ts-nocheck or any)},
       "raw-html"           => q{dangerouslySetInnerHTML},
@@ -114,6 +116,8 @@ findings="$(git -C "$main" diff -U0 --no-color --no-ext-diff "$base" "$(worktree
   hit("unscoped-query", $l) if $express && $pg && $file =~ /repositor/i && $file !~ /(user|session|mfa|auth|otp|totp)/i
                             && $l =~ /\bWHERE\b.*\bid\s*=\s*\$\d/i && $l !~ /\b(owner_id|user_id)\b/;
   hit("route-without-mfa", $l) if $express && $l =~ /\.use\(\s*[\x27"`]\/api\/(?!auth\b)[^\x27"`]+[\x27"`]/ && $l !~ /requireMfa/;
+  hit("route-without-limit", $l) if $express && $l =~ /\.use\(\s*[\x27"`]\/api\/(?!auth\b)[^\x27"`]+[\x27"`]/ && $l =~ /requireMfa/ && $l !~ /\blimits?\.\w+|[Ll]imiter/;
+  hit("trust-proxy-true", $l) if $express && $l =~ /[\x27"]trust proxy[\x27"]\s*,\s*true\b/;
   hit("focused-or-skipped", $l) if $l =~ /\b(it|test|describe)\.(only|skip)\(|\b[fx](it|describe)\(/;
   hit("type-suppression", $l) if $l =~ /\@ts-(ignore|nocheck)\b|\bas any\b|:\s*any\b|<any>/;
   hit("raw-html", $l) if $l =~ /dangerouslySetInnerHTML/;

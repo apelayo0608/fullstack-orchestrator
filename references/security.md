@@ -49,7 +49,7 @@ Every user-owned resource is reachable only by its owner (or an explicitly autho
 ## 3. Authentication and MFA (email OTP + TOTP)
 
 ### 3.1 Flow
-1. `POST /api/auth/login {email, password}`: look up by `email_bidx`, verify argon2id (constant-time; run a dummy verify for unknown users). Rate-limit per IP and per account. On success create a **`mfa_pending` session** (`mfa_verified = false`, expiry ≤ 10 min) and return `{ methods }`.
+1. `POST /api/auth/login {email, password}`: look up by `email_bidx`, verify argon2id (constant-time; run a dummy verify for unknown users). Rate-limit per IP and failed attempts per account (§4.1). On success create a **`mfa_pending` session** (`mfa_verified = false`, expiry ≤ 10 min) and return `{ methods }`.
 2. **Every login requires a second factor:** TOTP when enrolled, email OTP otherwise (email is always available).
 3. `POST /api/auth/mfa/verify {method, code}`: verify, then **rotate the session token** (new token, delete the pending one) with `mfa_verified = true` and a normal expiry.
 4. All app routes use `requireAuth` + `requireMfa`. Only `/auth/login`, `/auth/mfa/*` and `/auth/logout` accept a pending session.
@@ -63,19 +63,19 @@ Every user-owned resource is reachable only by its owner (or an explicitly autho
 
 ### 3.3 Email OTP (`application/mfa/email-otp.service.ts`)
 - 6 digits from `crypto.randomInt`, stored as HMAC-SHA256 with `OTP_PEPPER`, 10-minute TTL, single use (atomic consume), max 5 attempts (increment before compare), issuing a new code invalidates older ones.
-- Send rate limit: e.g. 3 per 15 min per user and per IP. The address comes from the pending session's user, never from the request.
+- Send rate limit: 3 per 15 min per user and 10 per IP (§4.1). Verify attempts: 10 per 15 min per user, which is also the brute-force guard for TOTP. The address comes from the pending session's user, never from the request.
 - Email body contains the code and no clickable login link.
 
 ### 3.4 Sessions and cookies
 - Opaque 256-bit random token in cookie `__Host-sid`: `HttpOnly; Secure; SameSite=Lax; Path=/`, no `Domain`. The DB stores `sha256(token)` only.
 - Rotate the token on login, MFA success and privilege change. Logout deletes the server row. Idle and absolute timeouts are enforced server-side.
-- No JWTs in localStorage. No tokens in Zustand or any JS-readable storage.
+- No JWTs in localStorage. No tokens in Zustand or any JS-readable storage. Native mobile apps use the same token as a Bearer header from secure storage (§4.2).
 
 ### 3.5 Passwords
 argon2id (`argon2` package, library defaults or stronger), minimum 12 characters, check against a breached-password list if available, and no composition rules beyond length.
 
 ### 3.6 Forgot and reset password (always included when password login exists)
-- `POST /api/auth/password/forgot {email}` is anonymous and **always answers 202 with the same body**, whether or not the account exists, and does comparable work either way (dummy token generation) so neither the response nor its timing reveals accounts. Look up by `email_bidx`; only `active` users get a token. Strict rate limit per IP and per account (e.g. 3 requests / 15 min / account; extra requests are dropped silently).
+- `POST /api/auth/password/forgot {email}` is anonymous and **always answers 202 with the same body**, whether or not the account exists, and does comparable work either way (dummy token generation) so neither the response nor its timing reveals accounts. Look up by `email_bidx`; only `active` users get a token. Strict rate limit per IP and per account (§4.1: 3 requests / 15 min / account; extra requests get the same 202 and do nothing).
 - Token: 256-bit random, only `SHA-256(token)` stored (`password_resets`: user, purpose `reset|invite`, expiry, `consumed_at`). Reset TTL 30 min, invite TTL 72 h. A new request invalidates earlier tokens. The emailed link carries the token in the **URL fragment** (`/reset-password#token=...`) so it never reaches server logs or `Referer`; the reset page sends `Referrer-Policy: no-referrer`. The link base comes from validated config, never from the request `Host`.
 - `POST /api/auth/password/reset {token, newPassword}`: consume atomically (single use, unexpired), one generic error for unknown, used and expired tokens, apply the password rules (§3.5), then **delete all of the user's sessions** and email a "your password was changed" notice. Reset **never** logs the user in and never bypasses or disables MFA: the next login still needs the second factor.
 - Logged-in `POST /api/me/password` requires the current password and an MFA-verified session, and revokes all sessions afterwards.
@@ -92,18 +92,56 @@ argon2id (`argon2` package, library defaults or stronger), minimum 12 characters
 - **Self-service, logged in** (`POST /api/me/mfa/reset`): requires an MFA-verified session plus step-up re-authentication (current password **and** a current TOTP or recovery code, checked within the last 5 minutes). Deletes the TOTP secret and all recovery codes, revokes every other session, and starts a fresh enrolment (§3.2: new secret, confirm with a code, 10 new recovery codes shown once).
 - **Lost device, not logged in:** the user signs in with password plus a **recovery code** (single use, HMAC-hashed, §3.2) or the email OTP; that session may only reach the enrolment endpoints until a new TOTP is confirmed. There is no "reset MFA" link by email alone, and password reset (§3.6) never removes MFA.
 - **Admin reset** (`POST /api/admin/users/:id/mfa/reset`): admin role + MFA + step-up re-authentication of the admin; not allowed on their own account (use self-service); target must exist (404 otherwise). Deletes the target's TOTP secret and recovery codes and **all** their sessions in one transaction with the audit row. The target's next login falls back to email OTP and then forces TOTP re-enrolment when TOTP is required by policy. Optionally require a second admin's approval for admin accounts.
-- Every reset emails the account owner a notice (no codes or links in it), is rate-limited, and is audited (`mfa.reset` self-service, `admin.user.mfa_reset` by admin) with the method used in `metadata.method`. Never log or audit the secret, the codes or the `otpauth://` URI.
+- Every reset emails the account owner a notice (no codes or links in it), is rate-limited (step-up limiter, §4.1), and is audited (`mfa.reset` self-service, `admin.user.mfa_reset` by admin) with the method used in `metadata.method`. Never log or audit the secret, the codes or the `otpauth://` URI.
 
 ## 4. Baseline API hardening
-- `helmet()`, `app.disable('x-powered-by')`, `express.json({ limit: '100kb' })`.
-- `express-rate-limit` on `/api`, plus much stricter limits on auth and OTP routes. Set `trust proxy` correctly in production.
-- CSRF: SameSite cookies **plus** `sameOriginWrites` (Origin / Sec-Fetch-Site check on unsafe methods).
+Express templates: `interface/http/app.ts` wires all of this; middleware lives in `interface/http/middleware/` and `interface/http/server.ts`. Other stacks use the equivalents named in their profile (`references/stacks/backend-*.md`).
+- **Headers** (`security-headers.ts`): API CSP `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`, HSTS (2 years, `includeSubDomains`) in production, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, CORP and COOP `same-origin`, a restrictive `Permissions-Policy`, `Cache-Control: no-store` on every API response, no `X-Powered-By`.
+- **SPA headers** are set where the SPA is served (nginx, Caddy, Next): CSP `default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self'` (no `unsafe-inline` scripts), HSTS, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` (`no-referrer` on the reset-password page).
+- **Bodies:** JSON only on writes (`require-json.ts`, otherwise 415), `express.json({ limit: '100kb', strict: true })`, larger limits only on the specific routes that need them.
+- **Timeouts** (`server.ts`, `hardenServer`): `headersTimeout` 20 s, `requestTimeout` 30 s, bounded header count and requests per socket, against slowloris-style connection hogging.
+- **Request id** (`request-id.ts`): every request gets one, returned as `X-Request-Id` and written to logs (§7) and audit rows (§6). An upstream id is reused only from a trusted proxy and only if it matches `[A-Za-z0-9._-]{8,64}`.
+- **Rate limits:** §4.1.
+- CSRF: SameSite cookies **plus** `sameOriginWrites` (Origin / Sec-Fetch-Site check on unsafe methods). A request with no session cookie and neither header comes from a native client and passes (§4.2).
 - CORS: none in dev (the Vite proxy makes requests same-origin). In production prefer same-origin hosting; otherwise use an explicit origin allowlist with `credentials: true` and never `*`.
 - SQL only through parameterized queries (`$1…`). No string-built SQL, including `ORDER BY`. Map sort fields through an allowlist.
 - Validate every input with zod at the HTTP edge. Validate env config at startup and fail fast.
 - Central error handler: domain errors → status codes, everything else → `500 {error:'internal_error'}`. No stack traces or SQL in responses.
 - File uploads: size limits, type sniffing, random storage keys, never served from the app origin without `Content-Disposition`.
 - Dependencies: lockfile committed, `npm audit` clean of high and critical issues.
+
+### 4.1 Rate limiting (always included)
+Use the stack's own rate-limit library (named in each backend profile); never hand-roll counters in route code. Express: `express-rate-limit` (`middleware/rate-limit.ts`, policy in `RATE_LIMIT_POLICY`).
+
+| Limiter | Key | Limit | Over the limit |
+|---|---|---|---|
+| All `/api` | IP | 300 / min | 429 |
+| Signed-in app routes | user id | 120 / min | 429 |
+| Login | IP | 30 / 15 min | 429 |
+| Login | account | 5 **failed** / 15 min | 429 |
+| MFA verify (TOTP, email OTP, recovery code) | user id | 10 / 15 min | 429 |
+| Email OTP send | IP and user id | 10 and 3 / 15 min | 429 |
+| Forgot password | IP | 10 / 15 min | 429 |
+| Forgot password | account | 3 / 15 min | **same 202 as a real request** (dropped silently) |
+| Reset password (token submit) | IP | 10 / 15 min | 429 |
+| Step-up re-auth (MFA reset, password change, TOTP disable) | user id | 5 **failed** / 15 min | 429 |
+
+- **Keys.** IP = client address with IPv6 grouped by /56 (one user owns a whole prefix). Account = HMAC of the normalized email under `BLIND_INDEX_KEY` with its own purpose (`ratelimit.account`), so the limiter store never holds an address. User id comes from the server session, so session-keyed limiters run **after** `requireAuth`; a limiter that finds no actor is a wiring bug and fails closed.
+- **Failures only.** "Failed" limits count only rejected attempts where the library supports it; where it cannot, counting every attempt on that key is acceptable.
+- **Account limits are not lockouts.** They throttle guessing on one account across every IP without disabling the account; the owner can still log in after the window. Hard lockouts let anyone lock a victim out and are not used.
+- **Why both IP and account:** per-IP alone falls to a botnet rotating addresses; per-account alone lets one IP spray many accounts. Mobile carriers put many users behind one IP (CGNAT), so per-IP auth limits stay loose and the per-account and per-user limits do the real work.
+- **Proxy trust.** Per-IP limits are only as good as `req.ip`. Set `trust proxy` (`TRUST_PROXY`) to the hop count or proxy addresses in front of the app, and `false` when clients connect directly. Never `true` and never a blanket "trust all forwarded headers": clients could then send `X-Forwarded-For` to get a fresh limit each request.
+- **Shared store.** In-memory stores are per process. With more than one API instance, use a shared store (Redis, or the stack's distributed backend) so a limit is global. Auth limiters fail closed when the store is unreachable; the general `/api` limiter fails open.
+- **Responses.** 429 `{error:'rate_limited'}` with `Retry-After` and the standard `RateLimit` / `RateLimit-Policy` headers. Clients show "Too many attempts, try again in N minutes" from `Retry-After` and never retry automatically on 429.
+- **Signals.** Each rejection is logged as `security.rate_limited` with the limiter name (no email, no body), and auth-route rejections are audited (§6). Repeated trips from one key are an alerting signal.
+- **Tests.** `templates/server/tests/rate-limit.test.ts`: the account limit trips, holds across rotating IPs and does not block other accounts; forgot-password stays 202; headers are present.
+
+### 4.2 Native mobile clients
+React Native, Flutter, Android and iOS apps have no browser cookie jar and send no `Origin`.
+- Login and MFA return the same opaque session token in the body when the client asks for it (e.g. `{ "client": "native" }`); the app keeps it in Keychain / Keystore / `expo-secure-store` / `flutter_secure_storage` and sends `Authorization: Bearer <token>`. The server stores only `SHA-256(token)`, as for cookies (§3.4), with the same idle and absolute timeouts, rotation on MFA success and server-side revocation.
+- `requireAuth` accepts the cookie first, then the Bearer header; both map to the same session row. Never JWTs with long lifetimes, and never tokens in plain storage or logs.
+- CSRF does not apply to a request that carries no cookie, so `sameOriginWrites` lets through a write that has no session cookie and neither `Origin` nor `Sec-Fetch-Site` (no browser sends a cross-site write without `Origin`).
+- Rate limits are the same; the per-account and per-user ones matter most because many phones share one carrier IP.
 
 ## 5. Frontend
 - No secrets in client code or `VITE_*` env vars (they are public).
@@ -142,7 +180,9 @@ Operational logs for debugging and incident response. They are not the audit rec
 - [ ] **Audit log:** every action listed in §6 writes a row; admin and security changes audit in the same transaction; table is append-only (trigger plus INSERT/SELECT-only role) with a hash chain and verification; metadata is allowlisted with no PII, secrets or bodies; viewing and exporting are audited and admin-only; filters are parameterized.
 - [ ] **Server logs:** structured JSON with redaction and request ids; one file per day, compressed after rollover (gz or zip), retention enforced; `LOG_DIR` is absolute, validated, outside the repo and any web root, with `0700/0600` permissions and never served; no `console.log`; no secrets, tokens, bodies or PII in logs.
 - [ ] **Injection and validation:** parameterized SQL only, including dynamic sort/filter; all inputs validated; output encoded; no `dangerouslySetInnerHTML` on user data.
-- [ ] **CSRF, CORS and headers:** unsafe methods pass `sameOriginWrites`; no wildcard CORS with credentials; helmet active; rate limits on auth routes.
+- [ ] **CSRF, CORS and headers:** unsafe methods pass `sameOriginWrites`; writes require JSON; no wildcard CORS with credentials; API CSP, HSTS (production), `nosniff`, `no-store` and request ids present; server timeouts set (§4).
+- [ ] **Rate limiting:** every limiter in §4.1 exists with the stack's own library; auth limits key on IP **and** account or user (account key hashed, never the raw email); session-keyed limiters run after auth; forgot-password over-limit answers 202; `trust proxy` is a hop count or address list, never `true`; a shared store when there is more than one instance; 429 carries `Retry-After`; auth trips are logged and audited; new app routers mount the per-user limiter.
+- [ ] **Native clients:** Bearer tokens are the same opaque, hashed, revocable session tokens; stored in Keychain/Keystore/secure storage; never logged.
 - [ ] **Error handling:** domain errors are mapped correctly; no stack traces or internals leak; async errors reach the handler.
 - [ ] **Correctness:** edge cases (empty, null, concurrent updates, pagination bounds, time zones), transactions where multiple writes must be atomic, no unhandled promise.
 - [ ] **Architecture:** dependency rule holds (domain imports nothing outward; application depends only on ports); no business logic in routes or React components; server state in TanStack Query, not Zustand.
