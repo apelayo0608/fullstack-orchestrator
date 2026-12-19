@@ -4,13 +4,28 @@ A shared skill for **Claude Code**, **Codex** and **Antigravity**. It turns the 
 
 | Host | Orchestrator | Developer | Reviewer (read-only) |
 |---|---|---|---|
-| Claude Code | Opus 5.5 · medium | configurable (default OpenCode) · high, max for risk-high tasks | GPT 6.1 Sol · medium (`codex exec -s read-only`) |
-| Codex | GPT 6.1 Sol · medium | same | Opus 5.5 · medium (`claude -p`, edit tools denied) |
-| Antigravity (`agy` or the app) | Gemini 4 Argon · medium | same | Opus 5.5 · medium (`claude -p`, edit tools denied) |
+| Claude Code | host session model (e.g. Opus 5.5) | configurable (default OpenCode `opencode/gpt-5.6-luna`) · high, max for risk-high tasks | GPT 6.1 Sol · medium (`codex exec -s read-only`) |
+| Codex | host session model (e.g. GPT 6.1 Sol) | same | Opus 5.5 · medium (`claude -p`, edit tools denied) |
+| Antigravity (`agy` or the app) | host session model (e.g. Gemini 4 Argon) | same | Opus 5.5 · medium (`claude -p`, edit tools denied) |
 
 Every role's **provider, model and thinking level** can be changed (see [Swap models](#swap-models)). Developer and reviewer providers can be `opencode`, `claude`, `codex` or `antigravity` (Google's Antigravity CLI, for Gemini 4).
 
-Default stack and security rules: React/Vite (or Next) · Express 5 · PostgreSQL · Vite proxy · Zustand + TanStack Query · Clean Architecture · MFA (email OTP + TOTP) · Tailwind v4 · Motion · mobile-first UI (every screen works on a phone). The rules are AES-256-GCM field encryption and IDOR protection (owner-scoped data access) by default. Every app also gets rate limiting with the stack's own library (per IP, per account and per user on auth routes), API security headers and timeouts, forgot/reset password, user management (self-service plus an admin console, including MFA reset), an append-only audit log, and structured server logs written to one file per day, compressed (gzip or zip) and kept outside the web root.
+Default stack: React/Vite (or Next) · Express 5 · PostgreSQL · Vite proxy · Zustand + TanStack Query · Clean Architecture · Tailwind v4 · Motion · mobile-first UI (every screen works on a phone).
+
+### Built-in security & hardening (always included)
+
+Every app built or modified with the orchestrator enforces `references/security.md` across all supported stacks:
+
+- **AES-256-GCM field encryption & hashing:** sensitive data encrypted at rest via `FieldEncryptor` (random 12-byte IV, `v1.<keyId>.<iv>.<tag>.<ct>` envelope, AAD bound to `[table, column, rowId, ownerId]`, versioned key ring, HMAC blind indexes for equality lookups); passwords hashed with Argon2id, OTPs and tokens hashed with HMAC/SHA-256.
+- **IDOR protection:** owner-scoped repository queries (`WHERE id = $1 AND owner_id = $2`), actor sourced strictly from the server session (`req.actor`), `z.strictObject` input schemas, explicit DTOs, `404` on foreign resources, and cross-user IDOR test suites.
+- **MFA & sessions:** password → `mfa_pending` session → TOTP (RFC 6238, replay guard, encrypted secret, recovery codes) or email OTP (HMAC-hashed, TTL, attempt cap) → rotated session (`requireAuth` + `requireMfa` on all app routes). Native mobile clients use the same opaque, revocable session tokens over `Authorization: Bearer <token>` stored in Keychain / Keystore.
+- **Rate limiting (`security.md` §4.1):** uses each backend stack's native library (`express-rate-limit`, `httprate`, `slowapi`, `django-ratelimit`, `Bucket4j`, `Microsoft.AspNetCore.RateLimiting`, Laravel `RateLimiter`, Rails `rate_limit` + `rack-attack`, `tower_governor`, or Supabase Auth limits):
+  - Global `/api` (`300 / min` per IP, IPv6 grouped by `/56`) and signed-in routes (`120 / min` per session user).
+  - Auth routes keyed by IP **and** hashed account or user: login (`30 / 15 min` IP, `5 failed / 15 min` account), MFA verify (`10 / 15 min` user), email OTP send (`10` IP and `3` user `/ 15 min`), forgot password (`10` IP and `3` account `/ 15 min`, answering `202` silently over the account limit), reset password (`10 / 15 min` IP), and step-up re-auth (`5 failed / 15 min` user).
+  - Explicit proxy-trust config (hop count or proxy list, never blanket `true`), shared store support (e.g. Redis) with fail-closed auth limiters, standard `RateLimit` / `RateLimit-Policy` + `Retry-After` headers, and logged/audited auth trips.
+- **API hardening:** strict API CSP, HSTS, `Cache-Control: no-store`, `nosniff`, `sameOriginWrites` CSRF protection, JSON-only writes (`415` otherwise, `100kb` default limit), slowloris header/request timeouts, and `X-Request-Id` propagation.
+- **Password reset & user management:** enumeration-safe forgot/reset password (URL-fragment single-use tokens, session revocation, never bypasses MFA); `/api/me` self-service + `/api/admin/users` admin console (separate admin repository, step-up MFA reset, no self-lockout, last-active-admin lock).
+- **Audit & server logs:** append-only `audit_logs` table with SHA-256 hash chain and same-transaction writes; structured, redacted JSON server logs rotated daily, compressed (`gz` or `zip`), retained for `LOG_RETENTION_DAYS`, and stored in `LOG_DIR` outside the repo and any web root.
 
 ### Choosing the stack
 
@@ -41,14 +56,14 @@ From a local clone of this folder:
 ```bash
 npm run setup
 ```
-That links two skills into `~/.claude/skills` and `~/.codex/skills`: `fullstack-orchestrator`, and `orchestrator-models` for changing the developer and reviewer from inside a session. Other commands:
+That links two skills into `~/.claude/skills` and `~/.codex/skills` (plus `~/.gemini/config/skills`, `~/.cursor/skills` and `~/.qoder/skills` when installed): `fullstack-orchestrator`, and `orchestrator-models` for changing the developer and reviewer from inside a session. Other commands:
 
 | Command | What it does |
 |---|---|
 | `npm run setup` | Install or re-link; safe to re-run |
 | `npm run setup:copy` | Copy instead of symlink (re-run after every update) |
 | `npm run doctor` | Check CLIs, links and the developer model |
-| `npm run uninstall-skill` | Remove the skill from both hosts |
+| `npm run uninstall-skill` | Remove both skills from all installed hosts |
 
 Optional global command, usable from anywhere:
 ```bash
@@ -61,9 +76,9 @@ npm blocks install scripts on global installs, so run `fullstack-orchestrator in
 
 **Antigravity** (the `agy` CLI and the app) loads global skills from `~/.gemini/config/skills`; the installer links there when `~/.gemini/config` exists or `agy` is on PATH. Check with `agy -p "/skills"`. `detect-host.sh` recognises Antigravity by its `ANTIGRAVITY_*` variables.
 
-**Cursor and Qoder** read the same `SKILL.md` format from `~/.cursor/skills` and `~/.qoder/skills`. The installer links into those too when `~/.cursor` or `~/.qoder` exists. To limit which tools get it, use `fullstack-orchestrator install --only=cursor,qoder,antigravity` or `npm run setup -- --only=...`. In those tools the skill picks the reviewer from the orchestrator's model: Claude → GPT reviews, GPT → Opus reviews.
+**Cursor and Qoder** read the same `SKILL.md` format from `~/.cursor/skills` and `~/.qoder/skills`. The installer links into those too when `~/.cursor` or `~/.qoder` exists. To limit which tools get it, use `fullstack-orchestrator install --only=cursor,qoder,antigravity` or `npm run setup -- --only=...`. In those tools the skill picks the reviewer from the orchestrator's model: Claude → GPT reviews, GPT or Gemini → Opus reviews.
 
-Requirements: `opencode` (logged in to the `opencode-go` provider), `codex`, `claude`, `git`, `perl`, and `shasum` or `sha256sum` on PATH. On Windows, Git Bash.
+Requirements: `opencode` (logged in with `opencode auth`), `codex`, `claude` (and `agy` when using Antigravity), `git`, `perl`, and `shasum` or `sha256sum` on PATH. On Windows, Git Bash.
 
 ## Launch
 
@@ -131,12 +146,12 @@ Or run `models set dev` / `models set review` to pick from what `agy models` lis
 
 ```
 <repo>/.orchestrator/        (git-excluded automatically)
-  plan.md  tasks/  baselines/  sessions/  reviews/  logs/
+  plan.md  tasks/  baselines/  checks/  sessions/  reviews/  logs/
 ```
 - The orchestrator writes `plan.md` and the briefs.
 - `delegate-dev.sh` runs the developer in a stable session per task (`ses_orch_<repohash>_<task>` for OpenCode), so fix rounds keep context and get a short prompt.
 - While it runs, a **live change feed** shows the files the developer is creating, editing and deleting, with line counts and optionally the diff hunks — for every runner, not just OpenCode. `--watch` opens it in a second terminal window; `watch-changes.sh` runs it standalone, and every run also writes `.orchestrator/logs/<task>-changes.jsonl`.
-- After each developer run, `check.sh` runs static security rules on the added lines plus the plan's test command, static findings are reported before the tests run, an unchanged tree reuses a passing result, and failures go straight back to the developer (up to `ORCH_MAX_CHECK_FIXES`).
+- After each developer run, `check.sh` runs static security and mobile rules on the added lines (strict schemas, owner-scoped SQL, `requireMfa`, per-user rate limiters on `/api` routers, proxy-trust checks, append-only audit logs, structured server logging, mobile `dvh` / zoom rules) plus the plan's test command. Static findings are reported before the tests run, an unchanged tree reuses a passing result, and failures go straight back to the developer (up to `ORCH_MAX_CHECK_FIXES`).
 - `delegate-review.sh` refuses to review work that fails the checks, scales the review to the task's risk (`high` / `low` / `none` in `plan.md`), reviews the whole task diff in round 1 and only the changes since the last round after that, and fails with exit 3 if the reviewer changed any non-ignored file.
 - `task-worktree.sh` gives independent tasks their own git worktrees so they can be developed and reviewed in parallel, then lands each one back into the main working tree.
 - `scaffold-resource.sh` (run by the developer) generates a full owner-scoped CRUD slice from the notes templates.
@@ -162,15 +177,18 @@ All in `config/models.env` (or exported per session):
 ## Layout
 
 ```
-SKILL.md               orchestrator instructions (both hosts)
+SKILL.md               orchestrator instructions (all hosts)
+skills/                orchestrator-models companion skill (swap dev/reviewer in chat)
+bin/cli.js             global `fullstack-orchestrator` CLI entry point
 agents/openai.yaml     Codex UI metadata
-config/models.env      model routing
-scripts/               detect-host.sh, delegate-dev.sh, delegate-review.sh, check.sh,
-                       task-worktree.sh, scaffold-resource.sh, watch-changes.sh, lib.sh
+config/models.env      model routing and runtime defaults
+scripts/               install.sh, models.sh, detect-host.sh, delegate-dev.sh, delegate-review.sh,
+                       check.sh, task-worktree.sh, scaffold-resource.sh, watch-changes.sh, lib.sh
 tests/                 run.sh, fake-dev.sh (no model CLI needed)
 references/            workflow.md, security.md, architecture.md, stacks.md, delivery.md, stacks/*.md
 templates/server/      crypto (AES-GCM, key ring, blind index, TOTP, OTP), owner-scoped repo + use cases,
-                       auth/MFA services, middleware, routes, app, SQL migration, IDOR test suite
-templates/client/      vite.config.ts, api client, query client, Zustand UI store, auth hooks, notes CRUD hooks,
-                       Motion, Tailwind CSS
+                       auth/MFA services (cookie + native Bearer tokens), hardening & rate-limit middleware,
+                       routes, app, server timeouts, SQL migration, IDOR + rate-limit test suites
+templates/client/      vite.config.ts, api client (429 Retry-After aware), query client, Zustand UI store,
+                       auth hooks, notes CRUD hooks, Motion, mobile-first Tailwind CSS
 ```
