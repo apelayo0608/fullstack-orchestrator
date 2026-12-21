@@ -166,7 +166,9 @@ if stack_is_default "$orch"; then
   They flag z.object in server code, actor ids read from req.body/query/params,
   interpolated SQL, \"WHERE id = \$n\" without owner_id in repositories, /api routers
   mounted without requireMfa, .only/.skip, @ts-ignore and any, dangerouslySetInnerHTML,
-  secret-looking VITE_* vars, viewport zoom locks, 100vh/h-screen heights, and new routes without an IDOR test. If a flagged line
+  secret-looking VITE_* vars, viewport zoom locks, 100vh/h-screen heights, hex colours and
+  arbitrary Tailwind values in components, gradient text, outline-none without a focus-visible
+  style, lorem ipsum, and new routes without an IDOR test. If a flagged line
   is a deliberate, safe exception, add an \"orch-allow: <reason>\" comment on it."
 else
   templates_rule="- There are no code templates for this stack. The templates in $SKILL_DIR/templates/
@@ -193,7 +195,7 @@ rules apply (scope, security requirements, architecture, no commits, orch-allow)
 already read the references, so reopen them only if you need to. Run only the tests for the
 files you touched, plus typecheck and lint; the full suite runs in the automated checks.
 Finish with the same "## DEV REPORT" section as before (Status, Files changed, Tests,
-Security notes, Open questions).
+Mobile, UI, Security notes, Open questions).
 
 ---
 
@@ -229,6 +231,14 @@ $templates_rule
       no horizontal scroll, 44 px touch targets, no hover-only actions, dvh not 100vh,
       safe areas, 16 px inputs, zoom allowed). Native clients: small screens, safe areas,
       keyboard, large text. See architecture.md section 4.7; check it and say so in the report.
+    * UI quality: no generic AI look. Read $SKILL_DIR/references/ui-quality.md before any UI
+      work. Match .orchestrator/design.md and the approved screen named in the brief; theme
+      tokens only (no hex colours or arbitrary Tailwind values in components); reuse shared/ui/;
+      design loading (skeleton), empty, error and pending states; specific sentence-case copy;
+      visible focus, AA contrast. Never use the banned patterns in ui-quality.md section 4 or the
+      generic forms in ui-directions.md section 3. A browser gate then opens your screens at 390 and
+      1440 px and fails on overflow, contrast, tap size, focus, console errors, gradient text,
+      decorative gradients, icon-badge card grids, emoji in UI and filler or placeholder copy.
     * Forgot/reset password, user management (self-service + admin console,
       including self-service and admin MFA reset), the
       append-only audit log and daily compressed server logs outside the web root
@@ -250,6 +260,7 @@ Finish your final message with this section, exactly:
 - Files changed: <paths>
 - Tests: <commands run and results>
 - Mobile: <viewports checked (e.g. 360x800, 768x1024, desktop), or "no UI">
+- UI: <states built (loading, empty, error, pending), themes checked, any token or shared/ui addition, or "no UI">
 - Security notes: <encryption, ownership, MFA decisions; every orch-allow you added>
 - Open questions: <or "none">
 

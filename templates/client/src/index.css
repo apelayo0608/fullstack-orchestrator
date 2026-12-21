@@ -3,13 +3,54 @@
 /* Class-based dark mode, driven by useUiStore().theme on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Design tokens. Values come from .orchestrator/design.md (references/ui-quality.md):
+   one accent, tinted neutrals, semantic colours for status only, one radius, one overlay shadow.
+   Components use these utilities (bg-surface, text-fg-muted, border-border, rounded-ui,
+   shadow-overlay, bg-accent-600 ...) and never hex colours or arbitrary values. */
 @theme {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --color-brand-50: oklch(0.97 0.02 265);
-  --color-brand-500: oklch(0.6 0.19 265);
-  --color-brand-600: oklch(0.53 0.2 265);
-  --color-brand-700: oklch(0.46 0.19 265);
+  /* Neutral starting point, deliberately not indigo + Inter (the median AI look). Replace the
+     family and the accent with design.md's Look (references/ui-directions.md section 2). */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-accent-50: oklch(0.97 0.01 250);
+  --color-accent-500: oklch(0.52 0.06 250);
+  --color-accent-600: oklch(0.45 0.06 250);
+  --color-accent-700: oklch(0.38 0.05 250);
+  /* kept for existing code; same values as accent */
+  --color-brand-50: var(--color-accent-50);
+  --color-brand-500: var(--color-accent-500);
+  --color-brand-600: var(--color-accent-600);
+  --color-brand-700: var(--color-accent-700);
+
+  /* Semantic surface tokens; the .dark block below swaps them. */
+  --color-surface: oklch(1 0 0);
+  --color-surface-muted: oklch(0.975 0.003 250);
+  --color-fg: oklch(0.22 0.008 250);
+  --color-fg-muted: oklch(0.5 0.01 250);   /* 4.5:1 on surface */
+  --color-border: oklch(0.91 0.005 250);
+  --color-focus: var(--color-accent-500);
+
+  /* Status only, never decoration. */
+  --color-success: oklch(0.55 0.13 150);
+  --color-warning: oklch(0.7 0.15 75);
+  --color-danger: oklch(0.55 0.2 27);
+
+  --radius-ui: 0.375rem;
+  --shadow-overlay: 0 8px 24px -8px oklch(0 0 0 / 0.18), 0 2px 6px -2px oklch(0 0 0 / 0.08);
   --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+  .dark {
+    --color-surface: oklch(0.18 0.006 250);
+    --color-surface-muted: oklch(0.22 0.008 250);
+    --color-fg: oklch(0.95 0.004 250);
+    --color-fg-muted: oklch(0.72 0.01 250);
+    --color-border: oklch(0.3 0.01 250);
+  }
+  body { background: var(--color-surface); color: var(--color-fg); }
+  /* Tabular figures keep numbers in tables aligned. */
+  td, .tabular { font-variant-numeric: tabular-nums; }
 }
 
 /* Mobile: dynamic viewport height and safe-area padding (notch, home indicator).

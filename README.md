@@ -12,6 +12,13 @@ Every role's **provider, model and thinking level** can be changed (see [Swap mo
 
 Default stack: React/Vite (or Next) · Express 5 · PostgreSQL · Vite proxy · Zustand + TanStack Query · Clean Architecture · Tailwind v4 · Motion · mobile-first UI (every screen works on a phone).
 
+### UI quality, not the generic AI look (always included)
+- **Design interview:** for any app with a UI, the orchestrator asks once about personality, density, brand and theme (each with "Decide for me"), or reads the project's existing design system, and writes `.orchestrator/design.md`.
+- **Direction, not category:** the key screen gets a direction from what people do there (triage, records, investigate, schedule, money, compose, monitor, setup, habit), a look with concrete starting tokens, and a check against generic forms (KPI-card rows, welcome banners, icon feature grids, modals for everything). See `references/ui-directions.md`.
+- **Sample-screen gate:** the first UI task builds the tokens, shared components and one key screen; you approve it from phone and desktop screenshots before any other UI task starts, and every later task matches it.
+- **Browser gate:** `ui-gate.sh` opens every UI task in headless Chromium at 390 and 1440 px (plus a 320 px probe), saves screenshots and fails on overflow, contrast, tap size, input zoom, focus, console errors, gradient text, decorative gradients, icon-badge grids, emoji in UI and filler copy; type, radius and colour variety, nested cards and copy tells are warnings. Review refuses a UI task until it passes, and the reviewer looks at the screenshots next to the approved ones. Needs Playwright (`npm i -D playwright && npx playwright install chromium`). The direction library, copy tells and browser gate are modelled on the approach of [taste-skill](https://github.com/leonxlnx/taste-skill) (MIT), rewritten for app screens.
+- **Enforced:** theme tokens only (no hex colours or arbitrary Tailwind values), designed loading / empty / error / pending states, specific copy, AA contrast and visible focus. `check.sh` flags hard-coded styling, gradient text, removed focus outlines and filler copy; the reviewer treats banned patterns (decorative gradients, icon-in-circle feature grids, emoji headings, cards in cards, "Welcome back 👋") as findings. Spec: `references/ui-quality.md`.
+
 ### Built-in security & hardening (always included)
 
 Every app built or modified with the orchestrator enforces `references/security.md` across all supported stacks:
@@ -151,7 +158,7 @@ Or run `models set dev` / `models set review` to pick from what `agy models` lis
 - The orchestrator writes `plan.md` and the briefs.
 - `delegate-dev.sh` runs the developer in a stable session per task (`ses_orch_<repohash>_<task>` for OpenCode), so fix rounds keep context and get a short prompt.
 - While it runs, a **live change feed** shows the files the developer is creating, editing and deleting, with line counts and optionally the diff hunks — for every runner, not just OpenCode. `--watch` opens it in a second terminal window; `watch-changes.sh` runs it standalone, and every run also writes `.orchestrator/logs/<task>-changes.jsonl`.
-- After each developer run, `check.sh` runs static security and mobile rules on the added lines (strict schemas, owner-scoped SQL, `requireMfa`, per-user rate limiters on `/api` routers, proxy-trust checks, append-only audit logs, structured server logging, mobile `dvh` / zoom rules) plus the plan's test command. Static findings are reported before the tests run, an unchanged tree reuses a passing result, and failures go straight back to the developer (up to `ORCH_MAX_CHECK_FIXES`).
+- After each developer run, `check.sh` runs static security, mobile and UI-quality rules on the added lines (strict schemas, owner-scoped SQL, `requireMfa`, per-user rate limiters on `/api` routers, proxy-trust checks, append-only audit logs, structured server logging, mobile `dvh` / zoom rules, theme tokens instead of hard-coded colours, focus outlines, gradient text and filler copy) plus the plan's test command. Static findings are reported before the tests run, an unchanged tree reuses a passing result, and failures go straight back to the developer (up to `ORCH_MAX_CHECK_FIXES`).
 - `delegate-review.sh` refuses to review work that fails the checks, scales the review to the task's risk (`high` / `low` / `none` in `plan.md`), reviews the whole task diff in round 1 and only the changes since the last round after that, and fails with exit 3 if the reviewer changed any non-ignored file.
 - `task-worktree.sh` gives independent tasks their own git worktrees so they can be developed and reviewed in parallel, then lands each one back into the main working tree.
 - `scaffold-resource.sh` (run by the developer) generates a full owner-scoped CRUD slice from the notes templates.
@@ -183,12 +190,13 @@ bin/cli.js             global `fullstack-orchestrator` CLI entry point
 agents/openai.yaml     Codex UI metadata
 config/models.env      model routing and runtime defaults
 scripts/               install.sh, models.sh, detect-host.sh, delegate-dev.sh, delegate-review.sh,
-                       check.sh, task-worktree.sh, scaffold-resource.sh, watch-changes.sh, lib.sh
+                       check.sh, ui-gate.sh (+ ui-gate.mjs), task-worktree.sh, scaffold-resource.sh, watch-changes.sh, lib.sh
 tests/                 run.sh, fake-dev.sh (no model CLI needed)
-references/            workflow.md, security.md, architecture.md, stacks.md, delivery.md, stacks/*.md
+references/            workflow.md, security.md, architecture.md, ui-quality.md, ui-directions.md, stacks.md, delivery.md, stacks/*.md
 templates/server/      crypto (AES-GCM, key ring, blind index, TOTP, OTP), owner-scoped repo + use cases,
                        auth/MFA services (cookie + native Bearer tokens), hardening & rate-limit middleware,
                        routes, app, server timeouts, SQL migration, IDOR + rate-limit test suites
 templates/client/      vite.config.ts, api client (429 Retry-After aware), query client, Zustand UI store,
-                       auth hooks, notes CRUD hooks, Motion, mobile-first Tailwind CSS
+                       auth hooks, notes CRUD hooks, Motion, mobile-first Tailwind CSS with design tokens,
+                       shared UI (Button, Field, Card, Skeleton, EmptyState, ErrorState)
 ```

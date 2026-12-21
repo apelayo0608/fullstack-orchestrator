@@ -87,6 +87,11 @@ findings="$(git -C "$main" diff -U0 --no-color --no-ext-diff "$base" "$(worktree
       "missing-idor-test"  => q{new routes file but no added test mentions IDOR / cross-user},
       "zoom-lock"          => q{viewport zoom disabled (user-scalable=no / maximum-scale=1); users must be able to zoom},
       "vh-height"          => q{100vh / h-screen / min-h-screen; use dvh (h-dvh, min-h-dvh) so mobile browser toolbars do not clip content},
+      "arbitrary-value"    => q{Tailwind arbitrary value for a colour, size, spacing, radius or shadow; use a theme token (ui-quality.md section 3)},
+      "raw-color"          => q{hard-coded colour in a component; define it as a theme token (ui-quality.md section 3)},
+      "gradient-text"      => q{gradient text (bg-clip-text); a banned generic-AI pattern (ui-quality.md section 4)},
+      "focus-removed"      => q{focus outline removed without a focus-visible replacement (ui-quality.md section 7)},
+      "placeholder-copy"   => q{placeholder or marketing filler copy (lorem ipsum, "streamline", "unlock the power"); write specific copy (ui-quality.md section 6)},
       "server-console"     => q{console.* in server code; use the structured Logger port (redacted, daily files under LOG_DIR)},
       "audit-mutation"     => q{UPDATE/DELETE/TRUNCATE on audit_logs; the audit log is append-only},
     );
@@ -125,6 +130,16 @@ findings="$(git -C "$main" diff -U0 --no-color --no-ext-diff "$base" "$(worktree
   hit("audit-mutation", $l) if !$test && $file !~ /migrations?\// && $l =~ /\b(UPDATE|DELETE\s+FROM|TRUNCATE)\s+(TABLE\s+)?audit_logs\b/i;
   hit("zoom-lock", $l) if $client && $l =~ /user-scalable\s*=\s*(no|0)|userScalable\s*:\s*false|maximum-scale\s*=\s*1(\.0)?\b/;
   hit("vh-height", $l) if $client && !$test && $l =~ /\b100vh\b|(?<![\w-])(min-|max-)?h-screen\b/;
+  my $theme = $file =~ m{(^|/)(theme|tokens?|tailwind\.config|design-tokens)[^/]*$}i;
+  if ($client && !$test) {
+    hit("arbitrary-value", $l) if $l =~ /(?<![\w-])(?:[\w-]+:)*-?(?:bg|text|border(?:-[trblxy])?|ring|outline|fill|stroke|from|via|to|shadow|rounded(?:-[trbl]{1,2})?|[pm][trblxy]?|gap(?:-[xy])?|space-[xy]|leading|tracking|font)-\[(?!var\(|--)[^\]\s]+\]/;
+    hit("raw-color", $l) if !$theme && $l !~ /\b(href|to)\s*=\s*["\x27]#/
+                         && ($l =~ /["\x27`]#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})["\x27`]/
+                             || $l =~ /\b(?:rgba?|hsla?|oklch|oklab)\(\s*\d/);
+    hit("gradient-text", $l) if $l =~ /\bbg-clip-text\b|backgroundClip\s*:\s*["\x27]text|WebkitTextFillColor\s*:\s*["\x27]transparent/;
+    hit("focus-removed", $l) if ($l =~ /(?<![\w:-])outline-(?:none|hidden)\b|outline\s*:\s*["\x27]?(?:none|0)\b/) && $l !~ /focus(?:-visible|-within)?:(?:ring|outline)/;
+    hit("placeholder-copy", $l) if $l =~ /lorem ipsum|dolor sit amet|streamline your|unlock the power|supercharge your/i;
+  }
   hit("client-secret", $l) if $vite && $l =~ /\bVITE_\w*(SECRET|PRIVATE|PASSWORD|PEPPER|TOKEN|API_KEY)/;
   END {
     unless ($idor_test || !$express) { for my $f (sort keys %routes) { $file = $f; $ln = 1; hit("missing-idor-test", "(new file)"); } }

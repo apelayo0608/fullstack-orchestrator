@@ -11,3 +11,4 @@ No templates. Use the `write-swift` skill's guidance where available.
 - Delivery: Docker covers the API and DB only; the app builds with Xcode (plain).
 - Mobile: iPhone SE size first, then Pro Max, iPad and rotation; respect safe areas and the keyboard, 44 pt touch targets, Dynamic Type (test at the largest sizes), `ViewThatFits`/size classes for adaptive layouts.
 - Auth transport and limits (`security.md` §4.2, §4.1): log in with `client: "native"`, keep the returned session token in secure storage and send it as `Authorization: Bearer`; clear it on logout and on 401. On 429, show the wait from `Retry-After` and never retry automatically.
+- UI quality: match `.orchestrator/design.md` and the approved screen; theme tokens in the platform's theme system, never literal colours or sizes in views; designed loading, empty and error states. Spec: `references/ui-quality.md`.

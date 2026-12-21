@@ -90,7 +90,7 @@ New user-owned CRUD resources start from `scripts/scaffold-resource.sh --name <s
 `fetch('/api' + path)` with `credentials: 'same-origin'`, JSON in and out, a typed `ApiError` (status, code, issues), and a global 401 handler that clears the query cache and routes to login.
 
 ### 4.4 Tailwind CSS v4
-`@tailwindcss/vite` plugin and `@import "tailwindcss"` in `index.css`. Design tokens go in `@theme` (colors in OKLCH, fonts, easing). Class-based dark mode uses `@custom-variant dark`. Compose UI from small components; avoid long one-off class strings repeated across files (extract a component instead). Use `clsx` + `tailwind-merge` for conditional classes.
+`@tailwindcss/vite` plugin and `@import "tailwindcss"` in `index.css`. Design tokens go in `@theme` (colors in OKLCH, fonts, easing). Class-based dark mode uses `@custom-variant dark`. Compose UI from small components; avoid long one-off class strings repeated across files (extract a component instead). Use `clsx` + `tailwind-merge` for conditional classes (`shared/lib/cn.ts`). Components use only theme tokens (`bg-surface`, `text-fg-muted`, `border-border`, `bg-accent-600`, `rounded-ui`, `shadow-overlay`), never hex colours or arbitrary values; the values come from `.orchestrator/design.md` (`references/ui-quality.md` §3).
 
 ### 4.5 Animations
 - **Motion** (`motion/react`) for enter/exit, layout and list animations (`AnimatePresence`, `layout`). Use Tailwind `transition-*` for hover and focus micro-interactions.
@@ -99,7 +99,7 @@ New user-owned CRUD resources start from `scripts/scaffold-resource.sh --name <s
 - Template: `templates/client/src/shared/ui/animated-page.tsx`.
 
 ### 4.6 Forms and UX
-`react-hook-form` + `@hookform/resolvers/zod`, reusing the same zod schemas as the API where practical. Every data view has loading, error and empty states. Forms show field-level errors from `ApiError.issues`. Use accessible labels and visible focus states.
+`react-hook-form` + `@hookform/resolvers/zod`, reusing the same zod schemas as the API where practical. Every data view has loading (skeleton), error (with retry) and empty (with next action) states. Forms show field-level errors from `ApiError.issues`. Use accessible labels and visible focus states. Build from the shared components in `templates/client/src/shared/ui/` (`button.tsx`, `field.tsx`, `card.tsx`, `states.tsx`). Visual design, copy and banned generic-AI patterns: `references/ui-quality.md`.
 
 ### 4.7 Mobile view (always considered)
 Every screen is built mobile-first: base styles target a phone, and `sm:`/`md:`/`lg:` Tailwind breakpoints add tablet and desktop layouts. Never ship a desktop-only screen.

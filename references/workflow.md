@@ -28,6 +28,10 @@ Goal: <one paragraph: what the user gets>
 Stack: client=vite backend=node-express db=postgres delivery=plain   <!-- slugs from references/stacks.md; scripts read this line -->
 Stack decisions: <any deviation or extra decision the user made>
 Test commands: <e.g. npm run typecheck && npm run lint && npm test>
+Design: .orchestrator/design.md (approved: no)   <!-- UI apps only; "yes, Txx" after the user approves the sample screen -->
+UI URL: http://localhost:5173                     <!-- where ui-gate.sh finds the running app -->
+UI login: e2e/ui-login.mjs                        <!-- optional: dev sign-in module for the gate; "none" until a task builds it -->
+UI theme: light                                    <!-- light | dark | both -->
 Parallel: <e.g. T03 and T04 in worktrees after T02, or "none">
 
 ## Tasks
@@ -39,8 +43,9 @@ Parallel: <e.g. T03 and T04 in worktrees after T02, or "none">
 | T04 | Forgot / reset password + self-service /me | T02, T03 | high | todo | 0 |         |
 | T05 | Admin user management console      | T04     | high | todo    | 0      |         |
 | T06 | Invoices resource (scaffolded)     | T02     | high | todo    | 0      |         |
-| T07 | Settings page layout and theming   | T02     | low  | todo    | 0      |         |
+| T07 | Design tokens, shared UI + dashboard sample screen | T02 | low | todo | 0 |      |
 | T08 | Dockerfiles + compose (only if delivery=docker) | T06 | high | todo | 0 |         |
+| T09 | Settings page                      | T07 (approved) | low | todo | 0  |         |
 
 ## Decisions and rejected findings
 - T02 r1 #3 rejected: <one-line reason>
@@ -53,7 +58,7 @@ Parallel: <e.g. T03 and T04 in worktrees after T02, or "none">
 
 Risk (`high` | `low` | `none`) decides how much review a task gets; see SKILL.md §3. Keep `high` for anything near auth, MFA, crypto, sessions, migrations or user-owned data.
 
-Task sizing: one vertical slice per task (migration → repository → use case → route → hook → UI → tests) that a reviewer can judge from one diff, typically under ~400 changed lines (review time grows faster than diff size; split anything bigger). Put scaffolding, auth/MFA and crypto infrastructure in early tasks, because later tasks depend on them. Every new app's plan includes the always-on account features from `security.md` (§3.6 password reset, §3.7 user management, §6 audit log, §7 server logs) as their own `high` tasks; for an existing app, add the ones it lacks only when the user agrees.
+Task sizing: one vertical slice per task (migration → repository → use case → route → hook → UI → tests) that a reviewer can judge from one diff, typically under ~400 changed lines (review time grows faster than diff size; split anything bigger). Put scaffolding, auth/MFA and crypto infrastructure in early tasks, because later tasks depend on them. When the app has a UI, one early `low` task builds the design system and one key screen (`references/ui-quality.md` §2); every later UI task depends on it and waits for the user's approval of that screen. Every new app's plan includes the always-on account features from `security.md` (§3.6 password reset, §3.7 user management, §6 audit log, §7 server logs) as their own `high` tasks; for an existing app, add the ones it lacks only when the user agrees.
 
 Show the plan to the user before the first delegation when the scope is new or large.
 
@@ -71,6 +76,7 @@ The developer sees only the brief plus the standing contract that `delegate-dev.
 - Read first: <existing files to follow or extend>
 - Start from templates: templates/server/src/infrastructure/crypto/*, application/mfa/email-otp.service.ts, ... (default profile)
 - Stack profile: references/stacks/backend-<slug>.md, db-<slug>.md (non-default stacks; no templates)
+- Design (UI tasks): .orchestrator/design.md, approved screen <path>; references/ui-quality.md
 - New CRUD resource (default profile only): run `scaffold-resource.sh --name <singular>` first, then adapt (fields: <list>)
 - Depends on: T01 (scaffold)
 
@@ -87,10 +93,19 @@ The developer sees only the brief plus the standing contract that `delegate-dev.
 - Mobile-first; works at 360 px wide with no horizontal scroll, 44 px touch targets, no hover-only actions
 - <screen-specific adaptation, e.g. table becomes cards, dialog becomes a full-screen sheet, nav becomes a bottom bar>
 
+## UI requirements (every UI task; omit only for API-only tasks)
+UI routes: /invoices, /invoices/new
+- Match .orchestrator/design.md and the approved screen (.orchestrator/ui/approved/); theme tokens only; reuse shared/ui/ (no new colours, sizes or variants)
+- Direction: <from design.md, e.g. Records - find, edit one field, return to the same place>
+- States: <loading skeleton, empty + next action, error + retry, pending button, long names / many rows>
+- Copy: <exact labels and button verbs for this screen; sentence case>
+
 ## Acceptance criteria
 - [ ] <observable result, e.g. POST /api/auth/login returns { methods } and sets an mfa_pending cookie>
 - [ ] Cross-user tests for <resources>
 - [ ] UI checked at 360×800, 768×1024 and desktop width (stated in the report)
+- [ ] Loading, empty and error states shown in the report; no banned pattern from ui-quality.md §4
+- [ ] `ui-gate.sh` passes on the routes above
 - [ ] `<test commands>` pass
 
 ## Out of scope
@@ -103,6 +118,8 @@ The developer sees only the brief plus the standing contract that `delegate-dev.
 <skill>/scripts/delegate-dev.sh --task T02
 ```
 Runs can take many minutes. In Claude Code, run it with `run_in_background` and wait for the completion notice. A hang watchdog checks the run every `ORCH_HANG_CHECK_SECS` (300): no new output and no file changes since the last check kills it and restarts it in the same session, up to `ORCH_HANG_RETRIES` (2) times; the reviewer gets the same watchdog. Exit 124 means it kept hanging: tell the user, and check the provider (auth, rate limits, network) before retrying. In Codex, request escalated permissions and use a long timeout. When it finishes, read the printed `DEV REPORT`, `git status` and the `CHECKS:` line.
+
+**UI gate.** For a task whose brief has `UI routes:`, start the app (the `UI URL:` in `plan.md`) and run `<skill>/scripts/ui-gate.sh --task T02` after the developer finishes. It needs Playwright in the project or globally (`npm i -D playwright && npx playwright install chromium`). FAIL findings go into a fix brief; WARN findings are for you and the reviewer to weigh. Screens behind login need `UI login:` (a module the developer writes that signs in a seeded dev user, MFA included, using test values from the seed files) or `--storage-state`. Plan the login module into the first UI task's brief.
 
 **Automated checks.** After the developer finishes, the script runs `check.sh`: static rules on the lines the task added (`z.object` in server code, actor ids from `req.body/query/params`, interpolated SQL, `WHERE id = $n` without `owner_id` in repositories, `/api` routers without `requireMfa`, `.only`/`.skip`, `@ts-ignore`/`any`, `dangerouslySetInnerHTML`, secret-looking `VITE_*` vars, new routes without an IDOR test), then the `Test commands:` line. Static findings are reported before the test command runs, so they go back to the developer without waiting for the suite; the tests run once the static rules are clean, and a tree unchanged since the last PASS reuses it. Failures go straight back to the developer in the same session, up to `ORCH_MAX_CHECK_FIXES` (default 2) times. Exit 4 / `CHECKS: FAIL` means they still fail: write a fix brief from the check report. A line the developer marks `orch-allow: <reason>` is skipped by the rules; the reviewer is told to judge those exemptions.
 
@@ -166,7 +183,8 @@ If the verdict is APPROVE with only MINOR findings, skip the fix round: record t
 ## 6. Verify and close
 
 - Do not re-run the tests the checks already ran: the `CHECKS: PASS` line covers this exact tree. Run the full test command once in the main tree after `land`. Reading output and running tests is allowed; editing is not.
-- Check each acceptance criterion against the code. Start the app if the task is UI-visible and the environment allows it.
+- Check each acceptance criterion against the code. Start the app if the task is UI-visible and the environment allows it, and compare the changed screens with `design.md` and the approved screen.
+- **Design gate:** when the task is the sample screen, show the user screenshots at 360×800 and desktop width and ask for approval or changes before any other UI task starts (`references/ui-quality.md` §2). Changes become a fix brief on the same task.
 - Update `plan.md`: status `done`, rounds, final verdict.
 - Do not commit unless the user asked. If they want per-task commits, ask the developer to commit in the brief, or ask the user.
 

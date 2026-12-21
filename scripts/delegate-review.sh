@@ -27,8 +27,11 @@
 # Round 1 reviews the whole task diff (baseline -> now). Later rounds review only
 # what changed since the previous round, plus whether the previous findings are fixed.
 # Writes .orchestrator/reviews/<task>-r<N>.{diff,tree,md} (+ .delta.diff in round 2+).
+# UI tasks (the brief has a "UI routes:" line, or ui-gate.sh ran for the task) also need a passing
+# ui-gate.sh run on the current tree; the reviewer gets its screenshots, the approved screenshots
+# and the gate report, and answers the visual questions of references/ui-quality.md section 8.
 # Exit codes: 0 review written (read the verdict), 3 the reviewer modified the
-# working tree (review discarded), 4 checks failed (fix them first), 124 the reviewer
+# working tree (review discarded), 4 checks or the UI gate failed (fix them first), 124 the reviewer
 # kept hanging (no new output for ORCH_HANG_CHECK_SECS, restarted ORCH_HANG_RETRIES
 # times), other non-zero means the reviewer CLI failed.
 set -euo pipefail
@@ -155,6 +158,33 @@ if (( !skip_checks )); then
   fi
 fi
 
+# UI gate: a UI task is reviewed only after ui-gate.sh passed on this exact tree.
+ui_dir="$orch/ui/$task"
+ui_task=0
+{ [[ -f $ui_dir/last ]] || grep -qi '^UI routes:' "$brief"; } && ui_task=1
+if (( ui_task && !skip_checks )); then
+  ui_last="$(cat "$ui_dir/last" 2>/dev/null || true)"
+  case "$ui_last" in
+    "PASS $before") ;;
+    "") echo "error: $task is a UI task and ui-gate.sh has not run; start the app and run ui-gate.sh --task $task" >&2; exit 4 ;;
+    FAIL*) echo "error: the UI gate fails for $task ($ui_dir/gate.md); send the FAIL findings to the developer (fix brief) before reviewing" >&2; exit 4 ;;
+    *) echo "error: the UI gate for $task ran on an older tree; run ui-gate.sh --task $task again" >&2; exit 4 ;;
+  esac
+fi
+ui_shots=() approved_shots=()
+if (( ui_task )); then
+  for f in "$ui_dir"/*.png; do [[ -f $f ]] && ui_shots+=("$f"); done
+  if [[ -f $orch/ui/approved/TASK && $(<"$orch/ui/approved/TASK") != "$task" ]]; then
+    for f in "$orch/ui/approved"/*.png; do [[ -f $f ]] && approved_shots+=("$f"); done
+  fi
+fi
+# Codex sees images only when they are attached; the other reviewers open the paths themselves.
+if [[ ${REV_RUNNER:-} == codex ]] && (( ${#ui_shots[@]} + ${#approved_shots[@]} > 0 )); then
+  n=${#cmd[@]}; stdin_arg="${cmd[$((n - 1))]}"; unset "cmd[$((n - 1))]"
+  for f in ${ui_shots[@]+"${ui_shots[@]}"} ${approved_shots[@]+"${approved_shots[@]}"}; do cmd+=("--image=$f"); done
+  cmd+=("$stdin_arg")
+fi
+
 base="$(<"$orch/baselines/$task.tree")"
 git -C "$repo" diff "$base" "$before" > "$diff_file"
 [[ -s $diff_file ]] || die "no changes since the $task baseline; nothing to review"
@@ -180,7 +210,7 @@ require_cmd "${cmd[0]}"
 
 checklist="$(awk '/^## Reviewer checklist/ {f=1; next} f && /^## / {exit} f' "$SKILL_DIR/references/security.md")"
 if [[ $risk == low ]]; then
-  checklist="$(grep -E '\*\*(Correctness|Architecture|Frontend behaviour|Mobile view|Tests and build):\*\*' <<<"$checklist")"
+  checklist="$(grep -E '\*\*(Correctness|Architecture|Frontend behaviour|Mobile view|UI quality|Tests and build):\*\*' <<<"$checklist")"
 fi
 
 if [[ $mode == delta ]]; then
@@ -231,6 +261,22 @@ else
   ownership scoping, strict input validation or MFA on this stack: check those yourself."
 fi
 
+ui_note=""
+if (( ui_task )); then
+  ui_note="
+UI REVIEW (this task changes screens)
+- The browser gate passed (FAIL rules clean). Its report, including WARN findings: $ui_dir/gate.md
+- Screenshots of this task (open and look at every one): ${ui_shots[*]:-none}
+- Approved reference screenshots (the look every UI task must match): ${approved_shots[*]:-none (this task is the sample screen, or none approved yet)}
+- Design brief: $orch/design.md ; rules: $SKILL_DIR/references/ui-quality.md and ui-directions.md
+- Judge the screenshots, not only the code: one focal point that is the screen's main job; columns,
+  baselines and gaps on one grid; density right for the look; the same type, radius, colour and spacing
+  as the approved screen; loading, empty and error states present in the code; none of the banned
+  patterns or generic forms. Weigh every WARN of the gate. Report visual problems as category ui with
+  the screenshot and the element, and the fix direction; a screen that reads clearly cheaper than the
+  approved one, or uses a banned pattern, is MAJOR."
+fi
+
 cat > "$prompt_file" <<EOF
 You are the REVIEWER and BUG HUNTER on an orchestrated team. A developer model
 implemented the task below. The orchestrator routes your findings back to the
@@ -252,6 +298,7 @@ $stack_docs_list
 $checks_note
   Lines marked "orch-allow" were exempted on purpose; judge whether each exemption is
   safe. Spend your time on logic, ownership, crypto and flow bugs that those cannot see.
+$ui_note
 
 $scope
 
@@ -268,7 +315,7 @@ OUTPUT: reply with exactly this markdown, nothing before or after it.
 (CHANGES_REQUIRED if there is at least one BLOCKER or MAJOR finding still open.)
 
 $findings_header
-1. [BLOCKER|MAJOR|MINOR] <category: idor | crypto | mfa | auth | injection | correctness | tests | architecture | frontend | performance> - <file>:<line>
+1. [BLOCKER|MAJOR|MINOR] <category: idor | crypto | mfa | auth | injection | correctness | tests | architecture | frontend | ui | performance> - <file>:<line>
    - Problem: <one or two sentences>
    - Failure scenario: <concrete input or state -> wrong result>
    - Fix direction: <what to change; no full patches>

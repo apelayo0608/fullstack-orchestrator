@@ -130,12 +130,75 @@ grep -q 'vh-height' "$TMP/ck6.out" || fail "vh-height rule did not fire: $(cat "
 [[ $(grep -c 'vh-height' "$TMP/ck6.out") == 1 ]] || fail "vh-height fired on min-h-dvh"
 ok "check.sh flags mobile-hostile viewport code"
 
+# check.sh: UI-quality rules flag hard-coded styling, gradient text, removed focus and filler copy
+cat > "$d3/web/card.tsx" <<'EOF2'
+const a = <div className="bg-[#7c3aed] p-[18px]">x</div>;
+const b = <div className="bg-brand-500 p-4 max-w-[65ch] bg-[var(--surface)]">ok</div>;
+const c = { color: '#fff' };
+const d = <a href="#add">skip</a>;
+const e = <h1 className="bg-clip-text text-transparent">Hi</h1>;
+const f = <button className="outline-none">x</button>;
+const g = <button className="outline-none focus-visible:ring-2">ok</button>;
+const h = "Lorem ipsum dolor";
+EOF2
+printf 'export const accent = "#7c3aed";\n' > "$d3/web/theme.ts"
+"$ROOT/scripts/check.sh" --task T01 --repo "$d3" --static-only > "$TMP/ck8.out" 2>&1 || true
+ui="$(grep 'web/card.tsx\|web/theme.ts' "$TMP/ck8.out")"
+[[ $(grep -c 'arbitrary-value' <<< "$ui") == 1 ]] || fail "arbitrary-value should fire once (not on max-w or var()): $ui"
+[[ $(grep -c 'raw-color' <<< "$ui") == 1 ]] || fail "raw-color should fire once (not on href=#add or theme.ts): $ui"
+grep -q 'gradient-text' <<< "$ui" || fail "gradient-text rule did not fire: $ui"
+[[ $(grep -c 'focus-removed' <<< "$ui") == 1 ]] || fail "focus-removed should fire once (not with focus-visible): $ui"
+grep -q 'placeholder-copy' <<< "$ui" || fail "placeholder-copy rule did not fire: $ui"
+ok "check.sh flags generic-AI UI patterns in client code"
+
 # check.sh: API router without the per-user limiter, and trust proxy = true, are flagged
 printf "app.use('/api/invoices', requireAuth(sessions), requireMfa, invoicesRouter(i));\napp.use('/api/notes', requireAuth(sessions), requireMfa, limits.user, notesRouter(n));\napp.set('trust proxy', true);\napp.set('trust proxy', 1);\n" > "$d3/api/app.ts"
 "$ROOT/scripts/check.sh" --task T01 --repo "$d3" --static-only > "$TMP/ck7.out" 2>&1 || true
 [[ $(grep -c 'route-without-limit' "$TMP/ck7.out") == 1 ]] || fail "route-without-limit should fire once: $(cat "$TMP/ck7.out")"
 [[ $(grep -c 'trust-proxy-true' "$TMP/ck7.out") == 1 ]] || fail "trust-proxy-true should fire once: $(cat "$TMP/ck7.out")"
 ok "check.sh flags missing per-user limits and permissive trust proxy"
+
+
+# delegate-review: a UI task is refused until ui-gate.sh passed on the current tree
+printf '\nUI routes: /\n' >> "$d/.orchestrator/tasks/T01.md"
+set +e
+"$ROOT/scripts/delegate-review.sh" --task T01 --repo "$d" --risk none > "$TMP/rv1.out" 2>&1; rc=$?
+set -e
+[[ $rc == 4 ]] && grep -q 'ui-gate.sh has not run' "$TMP/rv1.out" || fail "review should refuse a UI task without a gate run (rc $rc): $(cat "$TMP/rv1.out")"
+mkdir -p "$d/.orchestrator/ui/T01"
+echo "FAIL $(worktree_tree "$d")" > "$d/.orchestrator/ui/T01/last"
+set +e
+"$ROOT/scripts/delegate-review.sh" --task T01 --repo "$d" --risk none > "$TMP/rv2.out" 2>&1; rc=$?
+set -e
+[[ $rc == 4 ]] && grep -q 'UI gate fails' "$TMP/rv2.out" || fail "review should refuse a failed UI gate (rc $rc): $(cat "$TMP/rv2.out")"
+echo "PASS $(worktree_tree "$d")" > "$d/.orchestrator/ui/T01/last"
+"$ROOT/scripts/delegate-review.sh" --task T01 --repo "$d" --risk none > "$TMP/rv3.out" 2>&1 || fail "review should accept a passing UI gate: $(cat "$TMP/rv3.out")"
+ok "review requires a passing UI gate on the current tree for UI tasks"
+
+# ui-gate.mjs in a real browser (skipped without Playwright)
+site="$TMP/site"; mkdir -p "$site"
+cat > "$site/index.html" <<'EOF2'
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>t</title>
+<style>body{margin:0;font-family:system-ui}h1{background:linear-gradient(90deg,#7c3aed,#06b6d4);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ok{color:#222}button{min-height:44px;font-size:16px}</style></head>
+<body><h1>Welcome back 👋</h1><p class="ok">Lorem ipsum dolor sit amet</p><button>Save changes</button></body></html>
+EOF2
+port=$(( 20000 + RANDOM % 20000 ))
+( cd "$site" && exec python3 -m http.server "$port" >/dev/null 2>&1 ) & srv=$!
+sleep 1
+set +e
+node "$ROOT/scripts/ui-gate.mjs" --url "http://127.0.0.1:$port" --out "$TMP/gate" --repo "$site" > "$TMP/gate.out" 2>&1; rc=$?
+set -e
+kill "$srv" 2>/dev/null; wait "$srv" 2>/dev/null || true
+if [[ $rc == 2 ]] && grep -q 'Playwright not found\|could be launched' "$TMP/gate.out"; then
+  echo "skip - Playwright not available; ui-gate.mjs not run (set ORCH_PLAYWRIGHT_DIR)"
+else
+  [[ $rc == 4 ]] || fail "ui-gate should fail the sloppy page (rc $rc): $(tail -n 20 "$TMP/gate.out")"
+  for r in gradient-text emoji-ui copy-filler copy-placeholder; do grep -q "FAIL $r" "$TMP/gate.out" || fail "ui-gate missed $r: $(cat "$TMP/gate.out")"; done
+  [[ -f $TMP/gate/home-390.png && -f $TMP/gate/home-1440.png && -f $TMP/gate/gate.json ]] || fail "ui-gate wrote no screenshots or report"
+  grep -q 'tap-size\|focus-visible\|overflow' "$TMP/gate.out" && fail "ui-gate flagged a clean control: $(cat "$TMP/gate.out")"
+  ok "ui-gate flags generic-AI patterns in a real browser and saves screenshots"
+fi
 
 echo
 echo "all tests passed"
