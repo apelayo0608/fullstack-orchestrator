@@ -5,6 +5,8 @@ export interface Actor {
   userId: string;
   role: 'user' | 'admin';
   mfaVerified: boolean;
+  /** How this session passed MFA; 'none' when MFA_MODE let the password alone through. */
+  secondFactor: 'totp' | 'email' | 'none';
 }
 
 /** Owner-scoped lookups return null for "missing" and "not yours" alike; both become 404. */

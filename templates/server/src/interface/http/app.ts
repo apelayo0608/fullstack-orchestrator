@@ -1,5 +1,6 @@
 import cookieParser from 'cookie-parser';
 import express, { type Express } from 'express';
+import type { MfaMode } from '../../application/mfa/mfa-policy.ts';
 import type { NoteUseCases } from '../../application/notes/note.use-cases.ts';
 import { errorHandler } from './middleware/error-handler.ts';
 import { createRateLimits, type RateLimitDeps } from './middleware/rate-limit.ts';
@@ -25,10 +26,12 @@ export interface AppDeps {
   /** true in production (HTTPS); sends HSTS. */
   hsts: boolean;
   rateLimits: RateLimitDeps;
+  /** loadMfaMode(process.env): off by default in development and test, always required in production. */
+  mfaMode: MfaMode;
 }
 
 /** Built by the composition root (src/main.ts), which wires infrastructure into use cases. */
-export function createApp({ sessions, notes, appOrigins, trustProxy, hsts, rateLimits }: AppDeps): Express {
+export function createApp({ sessions, notes, appOrigins, trustProxy, hsts, rateLimits, mfaMode }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
@@ -49,10 +52,13 @@ export function createApp({ sessions, notes, appOrigins, trustProxy, hsts, rateL
   // Session-keyed limits go inside the auth/me routers, after requireAuth:
   //   router.post('/mfa/verify', limits.mfaVerify, handler)
   //   router.post('/mfa/email/send', limits.otpSend, handler)
-  //   router.post('/me/mfa/reset', requireMfa, limits.stepUp, handler)   (also /me/password, TOTP disable)
-  // app.use('/api/auth', authRouter({ ..., sessions, limits }));
+  //   router.post('/me/mfa/reset', requireMfa(mfaMode), limits.stepUp, handler)   (also /me/password, TOTP disable)
+  // The auth router gets mfaMode too: login uses loginFactors(mfaMode, user) and, when it returns no
+  // methods, creates the full session at once (secondFactor 'none'); enrolment routes answer 404 while
+  // mfaEnrolmentOffered(mfaMode) is false.
+  // app.use('/api/auth', authRouter({ ..., sessions, limits, mfaMode }));
 
-  app.use('/api/notes', requireAuth(sessions), requireMfa, limits.user, notesRouter(notes));
+  app.use('/api/notes', requireAuth(sessions), requireMfa(mfaMode), limits.user, notesRouter(notes));
 
   app.use('/api', (_req, res) => void res.status(404).json({ error: 'not_found' }));
   app.use(errorHandler);

@@ -108,7 +108,7 @@ log="$orch/logs/$task-dev-$ts.log"
 dev_cmd() {
   case "$runner" in
     opencode)
-      cmd=(opencode run -m "$model_id" ${effort:+--variant "$effort"} --auto -s "$session" --title "orch $task") ;;
+      cmd=(opencode run -m "$(opencode_model "$model_id" "$effort")" --auto -s "$session" --title "orch $task") ;;
     claude)
       cmd=(claude -p --model "$model_id" ${effort:+--effort "$effort"} --permission-mode bypassPermissions
            --verbose --output-format stream-json --include-partial-messages)
@@ -188,6 +188,14 @@ else
   brief asks; keep run and build steps in the README (see $SKILL_DIR/references/delivery.md)."
 fi
 
+fonts="$(plan_fonts "$orch")" fonts_rule=""
+if [[ $fonts != none ]]; then
+  fonts_rule="- This app has in-app FONT SETTINGS ($fonts). Before UI work read
+  $SKILL_DIR/references/font-settings.md: text uses its role utilities (type-*), so global and
+  individual settings apply everywhere. Build the settings screen, API and storage only when the
+  brief asks for them."
+fi
+
 if (( resumed )); then
 cat > "$prompt_file" <<EOF
 Continue as the FULL-STACK DEVELOPER in this same session, on the brief below. The same
@@ -227,6 +235,11 @@ $templates_rule
     * Inputs are validated with a strict schema (unknown keys rejected); queries are
       parameterized.
     * Clean Architecture dependency rule: domain <- application <- infrastructure/interface.
+    * MFA is built in full but OFF by default in development: MFA_MODE (off | optional |
+      required) from loadMfaMode, off when NODE_ENV is development or test, required and
+      enforced at startup everywhere else (security.md section 3.0). Login with no factor to
+      ask creates the full session at once (second_factor 'none'); requireMfa(mfaMode) on
+      every app route. Tests of the MFA flows set MFA_MODE=required explicitly.
     * Mobile view: every UI you build is mobile-first and works on a phone (360 px wide,
       no horizontal scroll, 44 px touch targets, no hover-only actions, dvh not 100vh,
       safe areas, 16 px inputs, zoom allowed). Native clients: small screens, safe areas,
@@ -249,7 +262,8 @@ $templates_rule
   the stack, and fix failures before reporting. Do not run the whole suite repeatedly: the
   automated checks run the full test command once when you finish.
 $checks_rule
-$delivery_rule
+$delivery_rule${fonts_rule:+
+$fonts_rule}
 - Do not commit, push, rewrite git history, or touch the .orchestrator/ directory.
 - Never print secrets or key material.
 

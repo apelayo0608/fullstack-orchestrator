@@ -132,7 +132,7 @@ Next steps:
    generated file: entity, input type, zod schema, DTO, SQL, AAD context, tests, hooks.
    Keep encryption only on sensitive columns; drop #crypto if none are sensitive.
 2. Mount the router in $api/src/interface/http/app.ts:
-     app.use('/api/$P_KEBAB', requireAuth(sessions), requireMfa, limits.user, ${P_CAMEL}Router($P_CAMEL));
+     app.use('/api/$P_KEBAB', requireAuth(sessions), requireMfa(mfaMode), limits.user, ${P_CAMEL}Router($P_CAMEL));
    and add '$P_CAMEL: ${S_PASCAL}UseCases' to AppDeps.
 3. Wire the composition root ($api/src/main.ts):
      make${S_PASCAL}UseCases({ $P_CAMEL: new Pg${S_PASCAL}Repository(pool, encryptor), now, newId })

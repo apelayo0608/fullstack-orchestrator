@@ -19,6 +19,8 @@ CREATE TABLE sessions (
   token_hash   bytea PRIMARY KEY,              -- sha256(raw cookie token)
   user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   mfa_verified boolean NOT NULL DEFAULT false, -- false = mfa_pending session (short expiry)
+  second_factor text NOT NULL DEFAULT 'none'    -- how MFA was passed; 'none' only while MFA_MODE is off/optional
+               CHECK (second_factor IN ('none', 'totp', 'email')),
   expires_at   timestamptz NOT NULL,
   created_at   timestamptz NOT NULL DEFAULT now()
 );

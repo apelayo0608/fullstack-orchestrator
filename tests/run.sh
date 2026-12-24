@@ -93,6 +93,7 @@ prompt="$(cat "$d3"/.orchestrator/logs/T01*prompt* 2>/dev/null || true)"
 if [[ -n $prompt ]]; then
   grep -q 'backend-python.md' <<< "$prompt" || fail "contract lacks the python profile"
   grep -q 'Delivery is DOCKER' <<< "$prompt" || fail "contract lacks the docker rule"
+  grep -q 'OFF by default in development' <<< "$prompt" || fail "contract lacks the MFA_MODE default"
   grep -q 'no code templates' <<< "$prompt" || fail "contract lacks the no-templates note"
   grep -q 'scaffold-resource.sh --name' <<< "$prompt" && fail "non-default stack must not offer the scaffold"
   ok "developer contract follows the chosen stack"
@@ -158,6 +159,12 @@ printf "app.use('/api/invoices', requireAuth(sessions), requireMfa, invoicesRout
 [[ $(grep -c 'trust-proxy-true' "$TMP/ck7.out") == 1 ]] || fail "trust-proxy-true should fire once: $(cat "$TMP/ck7.out")"
 ok "check.sh flags missing per-user limits and permissive trust proxy"
 
+# check.sh: the factory form requireMfa(mfaMode) counts as MFA on a router
+printf "app.use('/api/bills', requireAuth(sessions), requireMfa(mfaMode), limits.user, billsRouter(b));\n" > "$d3/api/app.ts"
+"$ROOT/scripts/check.sh" --task T01 --repo "$d3" --static-only > "$TMP/ck9.out" 2>&1 || true
+grep -q 'route-without-mfa\|route-without-limit' "$TMP/ck9.out" && fail "requireMfa(mfaMode) mount was flagged: $(cat "$TMP/ck9.out")"
+ok "check.sh accepts requireMfa(mfaMode) mounts"
+
 
 # delegate-review: a UI task is refused until ui-gate.sh passed on the current tree
 printf '\nUI routes: /\n' >> "$d/.orchestrator/tasks/T01.md"
@@ -174,6 +181,38 @@ set -e
 echo "PASS $(worktree_tree "$d")" > "$d/.orchestrator/ui/T01/last"
 "$ROOT/scripts/delegate-review.sh" --task T01 --repo "$d" --risk none > "$TMP/rv3.out" 2>&1 || fail "review should accept a passing UI gate: $(cat "$TMP/rv3.out")"
 ok "review requires a passing UI gate on the current tree for UI tasks"
+
+# font settings: the plan line is parsed and reaches the developer contract only when chosen
+d5="$TMP/fonts"; make_repo "$d5"
+[[ "$(plan_fonts "$d5/.orchestrator")" == none ]] || fail "missing Font settings line should mean none"
+run_fonts() {
+  rm -f "$d5"/.orchestrator/logs/*prompt*
+  ORCH_DEV_CMD="bash $ROOT/tests/fake-dev.sh" "$ROOT/scripts/delegate-dev.sh" --task T01 --repo "$d5" --new-session --no-check > "$TMP/dev5.out" 2>&1 \
+    || fail "delegate-dev (fonts) failed: $(tail -n 25 "$TMP/dev5.out")"
+  cat "$d5"/.orchestrator/logs/T01*prompt*
+}
+sed -i.bak 's/^Test commands: true/Font settings: none   <!-- or scope=global -->\nTest commands: true/' "$d5/.orchestrator/plan.md"
+[[ "$(plan_fonts "$d5/.orchestrator")" == none ]] || fail "Font settings: none not parsed"
+prompt="$(run_fonts)"
+grep -q 'FONT SETTINGS' <<< "$prompt" && fail "contract mentions font settings when none were chosen"
+sed -i.bak 's/^Font settings:.*/Font settings: scope=global+individual edit=user controls=family,size,color  <!-- note -->/' "$d5/.orchestrator/plan.md"
+[[ "$(plan_fonts "$d5/.orchestrator")" == "scope=global+individual edit=user controls=family,size,color" ]] || fail "Font settings line not parsed"
+prompt="$(run_fonts)"
+grep -q 'FONT SETTINGS (scope=global+individual' <<< "$prompt" && grep -q 'references/font-settings.md' <<< "$prompt" || fail "contract lacks the font settings"
+[[ -f $ROOT/references/font-settings.md ]] || fail "font-settings.md is missing"
+ok "font settings reach the developer contract only when chosen"
+
+# opencode: the thinking level goes on the model id (OpenCode 2 has no --variant flag)
+d4="$TMP/oc"; make_repo "$d4"
+[[ "$(opencode_model p/m '')" == p/m && "$(opencode_model p/m#low '')" == p/m#low && "$(opencode_model p/m#low high)" == p/m#high ]] \
+  || fail "opencode_model builds the wrong id"
+out="$(ORCH_DEV_RUNNER=opencode ORCH_DEV_MODEL=p/m ORCH_DEV_EFFORT=high "$ROOT/scripts/delegate-dev.sh" --task T01 --repo "$d4" --dry-run)"
+grep -q -- '-m p/m#high ' <<< "$out" || fail "developer command lacks model#variant: $out"
+grep -q -- '--variant' <<< "$out" && fail "developer command still uses --variant: $out"
+out="$(ORCH_REVIEW_RUNNER=opencode ORCH_REVIEW_MODEL=p/m ORCH_REVIEW_EFFORT_LOW=low "$ROOT/scripts/delegate-review.sh" --task T01 --repo "$d4" --risk low --dry-run)"
+grep -q -- '-m p/m#low ' <<< "$out" || fail "reviewer command lacks model#variant: $out"
+grep -q -- '--variant' <<< "$out" && fail "reviewer command still uses --variant: $out"
+ok "opencode commands pass the thinking level as model#variant"
 
 # ui-gate.mjs in a real browser (skipped without Playwright)
 site="$TMP/site"; mkdir -p "$site"

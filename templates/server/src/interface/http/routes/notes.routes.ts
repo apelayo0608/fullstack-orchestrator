@@ -31,7 +31,7 @@ function parseId(raw: string | undefined): string {
 /** Response DTO: explicit fields only. Never res.json() a raw DB row. */
 const toDto = (n: Note) => ({ id: n.id, title: n.title, body: n.body, createdAt: n.createdAt, updatedAt: n.updatedAt });
 
-/** Mount as: app.use('/api/notes', requireAuth(sessions), requireMfa, notesRouter(useCases)) */
+/** Mount as: app.use('/api/notes', requireAuth(sessions), requireMfa(mfaMode), limits.user, notesRouter(useCases)) */
 export function notesRouter(notes: NoteUseCases): Router {
   const router = Router();
 

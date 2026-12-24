@@ -6,6 +6,7 @@ export interface SessionRecord {
   userId: string;
   role: Actor['role'];
   mfaVerified: boolean;
+  secondFactor: Actor['secondFactor'];
   expiresAt: Date;
 }
 
@@ -42,7 +43,7 @@ export function requireAuth(sessions: SessionStore): RequestHandler {
     if (token === undefined || token.length < 32) throw new UnauthorizedError();
     const session = await sessions.get(token);
     if (!session || session.expiresAt.getTime() <= Date.now()) throw new UnauthorizedError();
-    req.actor = { userId: session.userId, role: session.role, mfaVerified: session.mfaVerified };
+    req.actor = { userId: session.userId, role: session.role, mfaVerified: session.mfaVerified, secondFactor: session.secondFactor };
     next();
   };
 }

@@ -13,6 +13,8 @@ Ask right after the stack questions (SKILL.md §3 step 1), in one round with the
 3. **Brand.** "I have colours / logo / font" (ask for the files or values) · "Pick an accent" (offer four concrete swatches that fit the personality, e.g. deep green, ink blue, warm orange, graphite) · "Decide for me".
 4. **Theme.** Light · Dark · Both, following the system setting.
 
+In the same round, for every new project, ask whether the app should include **font settings** (global and individual). That question has its own skip rules: `font-settings.md` §1.
+
 **Skip the interview** when:
 - The project already has a design system (a Tailwind `@theme`, a components folder, a brand or tokens file, a Figma link in the docs). Read it and write `design.md` from it instead.
 - The user said to just build it, or answered "Decide for me" throughout. Infer from what the app is for: an internal admin tool is a calm, compact work tool; a consumer habit app is friendly and comfortable.

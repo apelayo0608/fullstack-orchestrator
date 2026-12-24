@@ -19,6 +19,8 @@ A missing line or key means the default profile (`vite` + `node-express` + `post
 
 Ask in short rounds (the question tool allows four options each): client, then backend, then database and delivery. Offer the common options first and take the rest through "Other". Skip a question when the project already has that part or the user named it.
 
+For a new app with a UI, the design round that follows also asks about in-app font settings (`references/font-settings.md` §1).
+
 ## Compatibility
 
 - `realm` only with `android`, `ios`, `react-native` or `flutter`, and usually `backend=none`.

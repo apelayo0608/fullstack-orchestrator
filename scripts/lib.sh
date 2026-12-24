@@ -111,6 +111,16 @@ stack_summary() {
   echo "client=$(plan_stack "$1" client) backend=$(plan_stack "$1" backend) db=$(plan_stack "$1" db) delivery=$(plan_stack "$1" delivery)"
 }
 
+# plan_fonts <orch>: the "Font settings:" value from plan.md, or "none" (references/font-settings.md).
+plan_fonts() {
+  local val=""
+  if [[ -f $1/plan.md ]]; then
+    val="$(grep -m1 -i '^Font settings:' "$1/plan.md" | sed -e 's/^[^:]*://' -e 's/<!--.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')" || true
+  fi
+  [[ $val == *'<'* || $val =~ ^[Nn]one ]] && val=""
+  echo "${val:-none}"
+}
+
 # Create .orchestrator/ and keep it out of git without touching tracked files.
 ensure_workspace() {
   local repo=$1 exclude
@@ -173,6 +183,12 @@ child_env() {
 
 # runner_bin <runner>: the CLI a runner needs on PATH.
 runner_bin() { if [[ $1 == antigravity ]]; then echo agy; else echo "$1"; fi; }
+
+# opencode_model <model> <effort>: OpenCode 2 takes the thinking level as provider/model#variant
+# (it has no --variant flag). An empty effort keeps a #variant already on the model id.
+opencode_model() {
+  if [[ -n $2 ]]; then echo "${1%%#*}#$2"; else echo "$1"; fi
+}
 
 # --- Antigravity CLI (agy) ----------------------------------------------------
 # Model ids may carry the thinking level (gemini-4-argon-high); then --effort is left out.

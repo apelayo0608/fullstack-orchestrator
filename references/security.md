@@ -48,11 +48,21 @@ Every user-owned resource is reachable only by its owner (or an explicitly autho
 
 ## 3. Authentication and MFA (email OTP + TOTP)
 
+### 3.0 MFA mode (`application/mfa/mfa-policy.ts`)
+`MFA_MODE` decides whether login asks for a second factor. It is read once at startup by `loadMfaMode(env)`:
+- `off`: the password alone gives a full session (`second_factor = 'none'`); TOTP enrolment and the MFA reset screens are hidden (`mfaEnrolmentOffered`). **Default when `NODE_ENV` is `development` or `test`**, so a fresh app can be signed into without an authenticator or a mail server.
+- `optional`: each user decides. Users who enrolled TOTP must enter it; others sign in with the password. Enrolment is offered in account settings.
+- `required`: every login needs a second factor (TOTP when enrolled, email OTP otherwise). **Default, and the only accepted value, in every other environment**: startup fails fast on `off` or `optional` unless `NODE_ENV` is `development` or `test`, and a missing `NODE_ENV` counts as production.
+
+The developer turns MFA on in development with `MFA_MODE=required` (or `optional`) in `.env`. The MFA code (TOTP, email OTP, recovery codes, resets, rate limits, audit events) is always built and tested whatever the mode; tests for it set the mode explicitly. Each session stores how it passed MFA (`second_factor`), and `requireMfa(mode)` rejects a `none` session while the mode is `required`, so switching MFA on signs everyone back in through the second factor. Step-up re-authentication asks for a current factor only when the user has one; with MFA off it is the password.
+
 ### 3.1 Flow
-1. `POST /api/auth/login {email, password}`: look up by `email_bidx`, verify argon2id (constant-time; run a dummy verify for unknown users). Rate-limit per IP and failed attempts per account (§4.1). On success create a **`mfa_pending` session** (`mfa_verified = false`, expiry ≤ 10 min) and return `{ methods }`.
-2. **Every login requires a second factor:** TOTP when enrolled, email OTP otherwise (email is always available).
-3. `POST /api/auth/mfa/verify {method, code}`: verify, then **rotate the session token** (new token, delete the pending one) with `mfa_verified = true` and a normal expiry.
-4. All app routes use `requireAuth` + `requireMfa`. Only `/auth/login`, `/auth/mfa/*` and `/auth/logout` accept a pending session.
+1. `POST /api/auth/login {email, password}`: look up by `email_bidx`, verify argon2id (constant-time; run a dummy verify for unknown users). Rate-limit per IP and failed attempts per account (§4.1). Then `loginFactors(mfaMode, user)`:
+   - methods left to ask: create a **`mfa_pending` session** (`mfa_verified = false`, expiry ≤ 10 min) and return `{ methods }`;
+   - no methods (MFA off, or optional without TOTP): create the full session at once (`mfa_verified = true`, `second_factor = 'none'`) and return `{ methods: [] }`. Audit it as a login with `method: none`.
+2. With `MFA_MODE=required`, **every login requires a second factor:** TOTP when enrolled, email OTP otherwise (email is always available).
+3. `POST /api/auth/mfa/verify {method, code}`: verify, then **rotate the session token** (new token, delete the pending one) with `mfa_verified = true`, `second_factor` set to the method, and a normal expiry. Enrolling TOTP in `optional` mode also rotates the session to `second_factor = 'totp'` and revokes the user's other sessions.
+4. All app routes use `requireAuth` + `requireMfa(mfaMode)`. Only `/auth/login`, `/auth/mfa/*` and `/auth/logout` accept a pending session.
 
 ### 3.2 TOTP (`application/mfa/totp.service.ts`, `infrastructure/crypto/totp.ts`)
 - RFC 6238, SHA-1, 6 digits, 30 s, ±1 step window, 160-bit secret.
@@ -165,7 +175,7 @@ Operational logs for debugging and incident response. They are not the audit rec
 - **One file per day**, named by date (UTC): `app-YYYY-MM-DD.log`, plus `error-YYYY-MM-DD.log` for `error` and above. Today's file stays plain so it can be tailed.
 - **Compressed archives:** when a day ends (and on startup for any missed day) its files are compressed and the plain file removed. `LOG_ARCHIVE_FORMAT=gz` (default, Linux gzip, `app-YYYY-MM-DD.log.gz`) or `zip` (`app-YYYY-MM-DD.zip`). Write to a temporary name and rename, verify the archive, then delete the source. Archiving runs asynchronously and never blocks requests; a failure is logged and retried next day. Old archives are deleted after `LOG_RETENTION_DAYS` (default 30).
 - **Stored outside the website:** `LOG_DIR` is an absolute path validated at startup (fail fast otherwise) and must be outside the repository, the app directory and any static or web root, e.g. `/var/log/<app>`. Directory mode `0700`, files `0600`, owned by the app user. No route, static handler or reverse-proxy location may serve it. Docker: a named volume or host bind mount at `/var/log/app`, never baked into the image (`references/delivery.md`).
-- Variables in `.env.example` and startup validation: `LOG_DIR`, `LOG_LEVEL`, `LOG_RETENTION_DAYS`, `LOG_ARCHIVE_FORMAT`. Production logs are also shipped to central storage when the project has one.
+- Variables in `.env.example` and startup validation: `MFA_MODE` (commented out in `.env.example`, with the note that it defaults to off in development and must be required in production), `LOG_DIR`, `LOG_LEVEL`, `LOG_RETENTION_DAYS`, `LOG_ARCHIVE_FORMAT`. Production logs are also shipped to central storage when the project has one.
 
 ## Reviewer checklist
 - [ ] **IDOR / ownership:** every query on user-owned data filters by the actor's id inside SQL; no unscoped lookup is reachable from a handler; nested and bulk paths are scoped; foreign resources return 404.
@@ -173,7 +183,7 @@ Operational logs for debugging and incident response. They are not the audit rec
 - [ ] **Cross-user tests:** each new or changed resource endpoint has read, list, update, delete, body-owner, malformed-id and no-session tests.
 - [ ] **Encryption:** sensitive fields use `FieldEncryptor` with AAD `[table, column, rowId, ownerId]` matching the real row; a random IV each time; no plaintext copies, logs or responses beyond the intended DTO; passwords, OTPs and tokens are hashed, not encrypted.
 - [ ] **Keys and secrets:** no keys, peppers, passwords or tokens in code, tests, fixtures, logs or `VITE_*` vars; new env vars appear in `.env.example` with placeholders and in startup validation.
-- [ ] **MFA and session:** protected routes require `requireAuth` + `requireMfa`; TOTP replay guard and ±1 window; email OTP TTL, attempts, single use and rate limits; session rotation on login and MFA success; cookie flags correct.
+- [ ] **MFA and session:** protected routes require `requireAuth` + `requireMfa(mfaMode)`; `MFA_MODE` comes from `loadMfaMode` (off by default only in development/test, startup refuses anything but `required` elsewhere) and is never read per request from the client; password-only sessions carry `second_factor = 'none'` and stop working when the mode is `required`; TOTP replay guard and ±1 window; email OTP TTL, attempts, single use and rate limits; session rotation on login and MFA success; cookie flags correct.
 - [ ] **Password reset:** forgot-password answers identically for known and unknown emails (body and timing); tokens are 256-bit, stored hashed, single use, short-lived, one generic error; link token is in the URL fragment; reset revokes all sessions, sends a notice, and does not bypass MFA; per-IP and per-account rate limits.
 - [ ] **User management:** admin routes have `requireAuth` + `requireMfa` + role check and the use case re-checks it; admin has its own repository; no self role or status change; last active admin is protected under a lock; disable, role change and MFA reset revoke sessions; DTOs omit hashes and MFA data; self-service session revoke is scoped to the actor.
 - [ ] **MFA reset:** self-service reset needs an MFA session plus step-up (password and a current factor); lost-device recovery goes through a recovery code or email OTP into an enrolment-only session; admin reset needs admin role, MFA and step-up, is refused on the admin's own account, and deletes secret, recovery codes and all sessions in one transaction with its audit row; the owner gets a notice; nothing secret is logged.

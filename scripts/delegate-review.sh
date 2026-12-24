@@ -99,7 +99,7 @@ build_cmd() {
       [[ $work != "$repo" ]] && cmd+=(--add-dir "$orch") ;;
     opencode)
       # The plan agent cannot edit; the working-tree guard below is the backstop.
-      cmd=(opencode run -m "${REV_MODEL%%#*}" ${REV_EFFORT:+--variant "$REV_EFFORT"} --agent plan --title "orch review $task") ;;
+      cmd=(opencode run -m "$(opencode_model "$REV_MODEL" "$REV_EFFORT")" --agent plan --title "orch review $task") ;;
     antigravity)
       # Default agent mode (not Auto) with request-review: headless agy may read and search the
       # workspace, run only the git read commands below, and is denied every edit. The
@@ -250,6 +250,9 @@ else
 fi
 
 stack_line="$(stack_summary "$orch")"
+fonts="$(plan_fonts "$orch")" fonts_line=""
+[[ $fonts != none ]] && fonts_line="
+- In-app font settings: $fonts ; for UI or font-settings work check the diff against $SKILL_DIR/references/font-settings.md"
 stack_docs_list="$(stack_docs "$orch" | sed 's/^/    /')"
 if stack_is_default "$orch"; then
   checks_note="- Automated checks already passed: tests, typecheck, lint, and static rules for
@@ -292,7 +295,7 @@ HARD RULES
   ls-files, blame).
 - Report real, actionable defects only. Every finding needs a concrete failure
   scenario. Skip style preferences unless they hide a bug.
-- Stack chosen for this project: $stack_line
+- Stack chosen for this project: $stack_line${fonts_line}
   Judge the code by that stack's idioms. Profile notes (read the ones the diff touches):
 $stack_docs_list
 $checks_note
