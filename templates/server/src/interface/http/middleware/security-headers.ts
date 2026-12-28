@@ -3,7 +3,7 @@ import helmet from 'helmet';
 
 /**
  * Headers for a JSON API (security.md §4). The SPA's own CSP is set where the
- * SPA is served (nginx, Caddy, Next), not here.
+ * SPA is served: templates/client/csp.ts (Vite) and client/deploy/nginx.conf.
  * hsts: true in production behind HTTPS; false on plain-http local dev.
  */
 export function securityHeaders({ hsts }: { hsts: boolean }): RequestHandler[] {

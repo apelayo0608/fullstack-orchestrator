@@ -77,7 +77,7 @@ apps/web/src/
 The `@/` import alias is set in `vite.config.ts` (`resolve.alias`) and in tsconfig as `"paths": { "@/*": ["./src/*"] }` with `"moduleResolution": "bundler"`. Do not set `baseUrl`, because TypeScript 7 removed it.
 
 ### 4.1 Vite proxy (`templates/client/vite.config.ts`)
-`server.proxy['/api'] → http://localhost:4000`. The browser only talks to `:5173`, so the session cookie is first-party, no CORS is needed in dev, and the client always calls relative `/api/...`. In production, a reverse proxy (nginx, Caddy, platform routing) serves the SPA and forwards `/api` to Express on the same origin.
+`server.proxy['/api'] → http://localhost:4000`. The browser only talks to `:5173`, so the session cookie is first-party, no CORS is needed in dev, and the client always calls relative `/api/...`. In production, a reverse proxy (nginx, Caddy, platform routing) serves the SPA and forwards `/api` to Express on the same origin (`templates/client/deploy/nginx.conf`). The SPA's CSP comes from `csp.ts`: `vite.config.ts` sends it as `server.headers` in dev and `preview.headers` (production policy) in `vite preview`; see `security.md` §4.
 
 ### 4.2 State: TanStack Query vs Zustand
 - **TanStack Query owns all server state:** fetching, caching, mutations, optimistic updates, invalidation. Each feature keeps its key factory next to its hooks (`notesKeys.detail(id)` in `features/notes/use-notes.ts`). After a mutation, invalidate the feature's `all` or `list` key, or update the cache precisely.
