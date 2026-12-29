@@ -1,6 +1,16 @@
 # fullstack-orchestrator
 
-A shared skill for **Claude Code**, **Codex** and **Antigravity**. It turns the host into a plan-and-delegate orchestrator for full-stack apps:
+A shared skill for **Claude Code**, **Codex** and **Antigravity**. It turns the host into a plan-and-delegate orchestrator for full-stack apps: the model you are talking to plans, a second model writes the code, and a third, by default from a different vendor than the planner, reviews it read-only.
+
+## Demo
+
+You ask for an app, the skill asks its questions, writes the plan, and hands the first task to the developer model.
+
+![Demo: a request for an invoicing app, the questions the skill asks about stack, delivery, design and fonts, the plan it writes, and the first task being delegated](docs/demo.gif)
+
+<sub>Scripted re-creation, 57 seconds. The questions and options come from the skill, the delegation output is from a real `--dry-run`, and the invoicing app is an example. Also as an [MP4 to download](docs/demo.mp4?raw=true).</sub>
+
+## The team
 
 | Host | Orchestrator | Developer | Reviewer (read-only) |
 |---|---|---|---|
@@ -11,6 +21,17 @@ A shared skill for **Claude Code**, **Codex** and **Antigravity**. It turns the 
 Every role's **provider, model and thinking level** can be changed (see [Swap models](#swap-models)). Developer and reviewer providers can be `opencode`, `claude`, `codex` or `antigravity` (Google's Antigravity CLI, for Gemini 4).
 
 Default stack: React/Vite (or Next) · Express 5 · PostgreSQL · Vite proxy · Zustand + TanStack Query · Clean Architecture · Tailwind v4 · Motion · mobile-first UI (every screen works on a phone).
+
+## What it asks you
+
+1. **Who does the work.** If you did not invoke the skill by name, it first asks whether to use the **fullstack orchestrator** (best for features and new apps, slower per change) or **just the current agent** (best for small fixes, roughly under 50 changed lines). It skips this when you name the skill, or when the project's `CLAUDE.md`, `AGENTS.md` or `GEMINI.md` says to always use it.
+2. **Stack**, for a new app: client, backend, database, and Docker or plain build (see [Choosing the stack](#choosing-the-stack)).
+3. **Design**, for an app with a UI: personality, density, brand and theme.
+4. **Font settings**, for a new app with a UI: whether the app gets a screen for changing its fonts.
+
+It skips anything you already said or the project already has. The answers go into `.orchestrator/plan.md` and `.orchestrator/design.md`, and for new or large work you see the plan before any code is written.
+
+## What every app gets
 
 ### UI quality, not the generic AI look (always included)
 - **Design interview:** for any app with a UI, the orchestrator asks once about personality, density, brand and theme (each with "Decide for me"), or reads the project's existing design system, and writes `.orchestrator/design.md`.
@@ -38,7 +59,7 @@ Every app built or modified with the orchestrator enforces `references/security.
 
 ### Choosing the stack
 
-For a new app the orchestrator asks what to build, then records it as `Stack: client=… backend=… db=… delivery=…` in `.orchestrator/plan.md`:
+For a new app the orchestrator asks what to build, then records it as `Stack: client=… backend=… db=… delivery=…` in `.orchestrator/plan.md`. Incompatible options are dropped as you answer (for example, Realm only goes with a mobile client):
 
 | Question | Options |
 |---|---|
@@ -51,7 +72,7 @@ Only the default Express/Postgres profile has code templates, the resource scaff
 
 ## Install
 
-From GitHub (private repo; needs access):
+From GitHub:
 ```bash
 npm install -g github:apelayo0608/fullstack-orchestrator
 ```
@@ -74,20 +95,41 @@ That links two skills into `~/.claude/skills` and `~/.codex/skills` (plus `~/.ge
 | `npm run doctor` | Check CLIs, links and the developer model |
 | `npm run uninstall-skill` | Remove both skills from all installed hosts |
 
-Optional global command, usable from anywhere:
+Optional global command from your clone, usable from anywhere (run it inside the clone):
 ```bash
-npm install -g ~/Documents/AI-Skills/fullstack-orchestrator
+npm install -g .
 ```
 ```bash
 fullstack-orchestrator install
 ```
-npm blocks install scripts on global installs, so run `fullstack-orchestrator install` once yourself. After that you can use `fullstack-orchestrator doctor` and `fullstack-orchestrator uninstall`. Run `uninstall` before `npm uninstall -g fullstack-orchestrator`, because npm doesn't run uninstall hooks.
+The package has no install script, so nothing is linked until you run `fullstack-orchestrator install` yourself. After that you can use `fullstack-orchestrator doctor` and `fullstack-orchestrator uninstall`. Run `uninstall` before `npm uninstall -g fullstack-orchestrator`, because npm doesn't run uninstall hooks.
 
 **Antigravity** (the `agy` CLI and the app) loads global skills from `~/.gemini/config/skills`; the installer links there when `~/.gemini/config` exists or `agy` is on PATH. Check with `agy -p "/skills"`. `detect-host.sh` recognises Antigravity by its `ANTIGRAVITY_*` variables.
 
 **Cursor and Qoder** read the same `SKILL.md` format from `~/.cursor/skills` and `~/.qoder/skills`. The installer links into those too when `~/.cursor` or `~/.qoder` exists. To limit which tools get it, use `fullstack-orchestrator install --only=cursor,qoder,antigravity` or `npm run setup -- --only=...`. In those tools the skill picks the reviewer from the orchestrator's model: Claude → GPT reviews, GPT or Gemini → Opus reviews.
 
-Requirements: `opencode` (logged in with `opencode auth`), `codex`, `claude` (and `agy` when using Antigravity), `git`, `perl`, and `shasum` or `sha256sum` on PATH. On Windows, Git Bash.
+### Requirements
+
+- `node`, `git`, `perl`, and `shasum` or `sha256sum` on PATH. On Windows, Git Bash.
+- **Developer:** `opencode` by default, version 2 or later (the thinking level is passed as `provider/model#variant`), logged in with `opencode auth`.
+- **Reviewer:** `codex` when Claude Code is the host, `claude` when Codex or Antigravity is.
+- `agy` when you use Antigravity as host, developer or reviewer.
+- Playwright, only for apps with a UI (the browser gate).
+
+`fullstack-orchestrator doctor` checks the CLIs, the links and the developer model. It lists `opencode`, `codex` and `claude` as missing even if your setup does not use all three.
+
+### Permissions to know about
+
+The **developer runs unattended, with its tool calls approved in advance**, because no one is there to answer prompts:
+
+| Developer | How it runs |
+|---|---|
+| `opencode` | `opencode run --auto` |
+| `claude` | `claude -p --permission-mode bypassPermissions` |
+| `codex` | `codex exec`, no approvals, `workspace-write` sandbox |
+| `antigravity` | `agy --dangerously-skip-permissions` |
+
+Use it in repositories you trust, and keep production credentials out of the environment you start it from. A task worktree also gets a copy of your git-ignored `.env` files. The **reviewer is read-only**: edits are denied or sandboxed, and its review is thrown away if any non-ignored file changed.
 
 ## Launch
 
@@ -103,11 +145,11 @@ agy --model gemini-4-argon --effort medium
 Then ask for the work, or invoke it explicitly: `/fullstack-orchestrator …` in Claude Code and Antigravity, `$fullstack-orchestrator …` in Codex.
 
 ### Codex sandbox
-Codex's default sandbox blocks network access and writes outside the workspace. The delegate scripts need both: they call OpenCode and Claude, which write to `~/.local/share/opencode` and `~/.claude`. Codex will ask to run them with escalated permissions. To stop being asked every time, you can add allow rules to `~/.codex/rules/default.rules` yourself:
+Codex's default sandbox blocks network access and writes outside the workspace. The delegate scripts need both: they call OpenCode and Claude, which write to `~/.local/share/opencode` and `~/.claude`. Codex will ask to run them with escalated permissions. To stop being asked every time, you can add allow rules to `~/.codex/rules/default.rules` yourself (with your own absolute path):
 
 ```
-prefix_rule(pattern=["/Users/adrian/.codex/skills/fullstack-orchestrator/scripts/delegate-dev.sh"], decision="allow")
-prefix_rule(pattern=["/Users/adrian/.codex/skills/fullstack-orchestrator/scripts/delegate-review.sh"], decision="allow")
+prefix_rule(pattern=["/Users/you/.codex/skills/fullstack-orchestrator/scripts/delegate-dev.sh"], decision="allow")
+prefix_rule(pattern=["/Users/you/.codex/skills/fullstack-orchestrator/scripts/delegate-review.sh"], decision="allow")
 ```
 
 ## Swap models
@@ -155,15 +197,15 @@ Or run `models set dev` / `models set review` to pick from what `agy models` lis
 
 ```
 <repo>/.orchestrator/        (git-excluded automatically)
-  plan.md  tasks/  baselines/  checks/  sessions/  reviews/  logs/
+  plan.md  design.md  tasks/  baselines/  checks/  ui/  sessions/  reviews/  worktrees/  logs/
 ```
-- The orchestrator writes `plan.md` and the briefs.
+- The orchestrator writes `plan.md`, `design.md` and the briefs. The skill tells it never to edit your source, and not to commit or push unless you ask.
 - `delegate-dev.sh` runs the developer in a stable session per task (`ses_orch_<repohash>_<task>` for OpenCode), so fix rounds keep context and get a short prompt.
 - While it runs, a **live change feed** shows the files the developer is creating, editing and deleting, with line counts and optionally the diff hunks — for every runner, not just OpenCode. `--watch` opens it in a second terminal window; `watch-changes.sh` runs it standalone, and every run also writes `.orchestrator/logs/<task>-changes.jsonl`.
 - After each developer run, `check.sh` runs static security, mobile and UI-quality rules on the added lines (strict schemas, owner-scoped SQL, `requireMfa`, per-user rate limiters on `/api` routers, proxy-trust checks, append-only audit logs, structured server logging, mobile `dvh` / zoom rules, theme tokens instead of hard-coded colours, focus outlines, gradient text and filler copy) plus the plan's test command. Static findings are reported before the tests run, an unchanged tree reuses a passing result, and failures go straight back to the developer (up to `ORCH_MAX_CHECK_FIXES`).
-- `delegate-review.sh` refuses to review work that fails the checks, scales the review to the task's risk (`high` / `low` / `none` in `plan.md`), reviews the whole task diff in round 1 and only the changes since the last round after that, and fails with exit 3 if the reviewer changed any non-ignored file.
-- `task-worktree.sh` gives independent tasks their own git worktrees so they can be developed and reviewed in parallel, then lands each one back into the main working tree.
-- `scaffold-resource.sh` (run by the developer) generates a full owner-scoped CRUD slice from the notes templates.
+- `delegate-review.sh` refuses to review work that fails the checks, or a UI task that has not passed the browser gate on the current code. It scales the review to the task's risk (`high` / `low` / `none` in `plan.md`), reviews the whole task diff in round 1 and only the changes since the last round after that, and exits with 3 if the reviewer changed any non-ignored file.
+- `task-worktree.sh` gives independent tasks their own git worktrees so they can be developed and reviewed in parallel, then lands each one back into the main working tree. Worktrees go in `<repo parent>/.<repo name>-orch/` unless you set `ORCH_WORKTREE_ROOT`.
+- `scaffold-resource.sh` (run by the developer, Express/Postgres profile only) generates a full owner-scoped CRUD slice from the notes templates.
 
 ## Speed settings
 
@@ -193,12 +235,14 @@ agents/openai.yaml     Codex UI metadata
 config/models.env      model routing and runtime defaults
 scripts/               install.sh, models.sh, detect-host.sh, delegate-dev.sh, delegate-review.sh,
                        check.sh, ui-gate.sh (+ ui-gate.mjs), task-worktree.sh, scaffold-resource.sh, watch-changes.sh, lib.sh
-tests/                 run.sh, fake-dev.sh (no model CLI needed)
-references/            workflow.md, security.md, architecture.md, ui-quality.md, ui-directions.md, stacks.md, delivery.md, stacks/*.md
+tests/                 run.sh, fake-dev.sh (no model CLI needed; run with npm test)
+docs/                  the demo in this README
+references/            workflow.md, security.md, architecture.md, ui-quality.md, ui-directions.md, font-settings.md,
+                       stacks.md, delivery.md, stacks/*.md
 templates/server/      crypto (AES-GCM, key ring, blind index, TOTP, OTP), owner-scoped repo + use cases,
                        auth/MFA services (cookie + native Bearer tokens), hardening & rate-limit middleware,
-                       routes, app, server timeouts, SQL migration, IDOR + rate-limit test suites
-templates/client/      vite.config.ts, api client (429 Retry-After aware), query client, Zustand UI store,
+                       routes, app, server timeouts, SQL migration, IDOR, MFA-mode and rate-limit test suites
+templates/client/      vite.config.ts, csp.ts, deploy/ (nginx.conf, security-headers.conf), api client (429 Retry-After aware), query client, Zustand UI store,
                        auth hooks, notes CRUD hooks, Motion, mobile-first Tailwind CSS with design tokens,
                        shared UI (Button, Field, Card, Skeleton, EmptyState, ErrorState)
 ```
