@@ -6,9 +6,9 @@ A shared skill for **Claude Code**, **Codex** and **Antigravity**. It turns the 
 
 You ask for an app, the skill asks its questions, writes the plan, and hands the first task to the developer model.
 
-[![Demo: a request for an invoicing app, the questions the skill asks about stack, delivery, design and fonts, the plan it writes, and the first task being delegated](docs/demo.gif)](docs/demo.mp4)
+![Demo: a request for an invoicing app, the questions the skill asks about stack, delivery, design and fonts, the plan it writes, and the first task being delegated](docs/demo.gif)
 
-<sub>Scripted re-creation, 57 seconds. The questions and options come from the skill, the delegation output is from a real `--dry-run`, and the invoicing app is an example. Click it for the MP4, which you can pause.</sub>
+<sub>Scripted re-creation, 57 seconds. The questions and options come from the skill, the delegation output is from a real `--dry-run`, and the invoicing app is an example. Also as an [MP4 to download](docs/demo.mp4?raw=true).</sub>
 
 ## The team
 
