@@ -114,8 +114,8 @@ pick_model() {
     model=$CHOICE
     PICK_MODEL="$provider/$model"
   else
-    local suggestions=(claude-opus-5-5 claude-sonnet-5-5 claude-haiku-4-5-20251001)
-    [[ $PICK_RUNNER == codex ]] && suggestions=(gpt-6.1-sol gpt-6.1-luna)
+    local suggestions=(claude-opus-5-6 claude-sonnet-5-5 claude-haiku-4-5-20251001)
+    [[ $PICK_RUNNER == codex ]] && suggestions=(gpt-6.2-sol gpt-6.1-luna)
     if [[ $PICK_RUNNER == antigravity ]]; then
       require_cmd agy
       # Base ids (gemini-4-argon-high -> gemini-4-argon): the thinking level is picked next.

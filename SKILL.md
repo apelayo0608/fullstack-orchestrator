@@ -39,9 +39,9 @@ Run `scripts/detect-host.sh`. You also know which agent you are. If detection fa
 
 | You are | Orchestrator (plan and delegate only) | Full-stack developer | Reviewer / bug hunter (read-only) |
 |---|---|---|---|
-| **Claude Code** (`--host claude`) | the model this session runs | `ORCH_DEV_RUNNER` / `ORCH_DEV_MODEL` (default OpenCode), thinking high, max for `risk: high` | GPT 6.1 Sol, effort medium, via `codex exec -s read-only` (default) |
-| **Codex** (`--host codex`) | the model this session runs | same developer | Claude Opus 5.5, effort medium, via `claude -p` with edit tools denied (default) |
-| **Antigravity** (`--host antigravity`) | the model this session runs | same developer | Claude Opus 5.5, effort medium, via `claude -p` (default; `models set review-on-antigravity-runner` changes it) |
+| **Claude Code** (`--host claude`) | the model this session runs | `ORCH_DEV_RUNNER` / `ORCH_DEV_MODEL` (default OpenCode), thinking high, max for `risk: high` | GPT 6.2 Sol, effort medium, via `codex exec -s read-only` (default) |
+| **Codex** (`--host codex`) | the model this session runs | same developer | Claude Opus 5.6, effort medium, via `claude -p` with edit tools denied (default) |
+| **Antigravity** (`--host antigravity`) | the model this session runs | same developer | Claude Opus 5.6, effort medium, via `claude -p` (default; `models set review-on-antigravity-runner` changes it) |
 
 **Other tools (Cursor, Qoder, …):** `detect-host.sh` can't identify them, so choose `--host` by the model *you* are running as. The reviewer is always the other vendor:
 - A Claude model → `--host claude` (GPT reviews).
