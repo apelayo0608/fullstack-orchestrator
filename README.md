@@ -14,9 +14,9 @@ You ask for an app, the skill asks its questions, writes the plan, and hands the
 
 | Host | Orchestrator | Developer | Reviewer (read-only) |
 |---|---|---|---|
-| Claude Code | host session model (e.g. Opus 5.5) | configurable (default OpenCode `opencode/gpt-5.6-luna`) · high, max for risk-high tasks | GPT 6.1 Sol · medium (`codex exec -s read-only`) |
-| Codex | host session model (e.g. GPT 6.1 Sol) | same | Opus 5.5 · medium (`claude -p`, edit tools denied) |
-| Antigravity (`agy` or the app) | host session model (e.g. Gemini 4 Argon) | same | Opus 5.5 · medium (`claude -p`, edit tools denied) |
+| Claude Code | host session model (e.g. Opus 5.6) | configurable (default OpenCode `opencode/gpt-5.6-luna`) · high, max for risk-high tasks | GPT 6.2 Sol · medium (`codex exec -s read-only`) |
+| Codex | host session model (e.g. GPT 6.2 Sol) | same | Opus 5.6 · medium (`claude -p`, edit tools denied) |
+| Antigravity (`agy` or the app) | host session model (e.g. Gemini 4 Argon) | same | Opus 5.6 · medium (`claude -p`, edit tools denied) |
 
 Every role's **provider, model and thinking level** can be changed (see [Swap models](#swap-models)). Developer and reviewer providers can be `opencode`, `claude`, `codex` or `antigravity` (Google's Antigravity CLI, for Gemini 4).
 
@@ -112,7 +112,7 @@ The package has no install script, so nothing is linked until you run `fullstack
 
 - `node`, `git`, `perl`, and `shasum` or `sha256sum` on PATH. On Windows, Git Bash.
 - **Developer:** `opencode` by default, version 2 or later (the thinking level is passed as `provider/model#variant`), logged in with `opencode auth`.
-- **Reviewer:** `codex` when Claude Code is the host, `claude` when Codex or Antigravity is.
+- **Reviewer:** `codex` 0.166.0 or later when Claude Code is the host (GPT 6.2 Sol needs it), `claude` 2.1.354 or later when Codex or Antigravity is (Opus 5.6 needs it).
 - `agy` when you use Antigravity as host, developer or reviewer.
 - Playwright, only for apps with a UI (the browser gate).
 
@@ -134,10 +134,10 @@ Use it in repositories you trust, and keep production credentials out of the env
 ## Launch
 
 ```bash
-claude --model claude-opus-5-5 --effort medium
+claude --model claude-opus-5-6 --effort medium
 ```
 ```bash
-codex -m gpt-6.1-sol -c model_reasoning_effort="medium"
+codex -m gpt-6.2-sol -c model_reasoning_effort="medium"
 ```
 ```bash
 agy --model gemini-4-argon --effort medium

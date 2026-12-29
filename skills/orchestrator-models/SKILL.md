@@ -22,8 +22,8 @@ Use `models.sh` from the fullstack-orchestrator skill, which is installed next t
    - **Provider:** `opencode`, `claude`, `codex`, `antigravity`. The reviewer also gets `auto`; with `auto`, skip the model and thinking questions.
    - **Model:**
      - `opencode`: run `opencode models` (ids look like `provider/model`) and offer the likeliest ones. The user can type any listed id.
-     - `claude`: `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-4-5-20251001`.
-     - `codex`: `gpt-6.1-sol`, `gpt-6.1-luna`.
+     - `claude`: `claude-opus-5-6`, `claude-sonnet-5-5`, `claude-haiku-4-5-20251001`.
+     - `codex`: `gpt-6.2-sol`, `gpt-6.1-luna`.
      - `antigravity`: run `agy models` and offer the likeliest ones without the level suffix (`gemini-4-argon`, `gemini-4-neon`, `gemini-3.8-flash`); the thinking level is asked next. An id that ends in a level (`gemini-4-argon-high`) pins it.
      - The user may type any other id.
    - **Thinking:** `low`, `medium`, `high`, `xhigh`, `max`. For the developer, also ask about `risk: high` tasks (default `max`) when the user wants control over it.
