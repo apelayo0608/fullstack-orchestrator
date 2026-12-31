@@ -344,7 +344,8 @@ stop_feed() {
   feed_pid=""
   rm -f "$pid_file"
 }
-trap stop_feed EXIT
+trap 'stop_feed; rm -f "$orch/sessions/$task.active"' EXIT
+mark_active "$orch" "$task" develop
 
 # dev_once <prompt file> <output>: one developer process; returns the CLI's exit status.
 dev_once() {

@@ -141,6 +141,10 @@ worktree_tree() {
   rm -f "$tmp"
 }
 
+# mark_active <orch> <task> <develop|review>: lets status.sh show the run while this script is alive.
+# The caller removes sessions/<task>.active on exit; a stale one is ignored (dead pid).
+mark_active() { mkdir -p "$1/sessions"; echo "$3 $$" > "$1/sessions/$2.active"; }
+
 # sha256 of stdin as hex. shasum is missing on some Linux images; sha256sum on macOS.
 sha256() { if command -v shasum >/dev/null 2>&1; then shasum -a 256; else sha256sum; fi | cut -d' ' -f1; }
 

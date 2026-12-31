@@ -57,6 +57,8 @@ Parallel: <e.g. T03 and T04 in worktrees after T02, or "none">
 
 `Test commands:` is a single shell command line; `check.sh` runs it from the repo root (or the task's worktree) after every developer run and before every review. Set `ORCH_CHECK_CMD` to override it.
 
+Status is `todo`, `active` (from the first delegation), `blocked`, `done` or `dropped`; keep the word first and put any note after it (`done (landed)`). `scripts/status.sh` computes the percentage and the remaining tasks from this column, so update it as soon as a task changes state.
+
 Risk (`high` | `low` | `none`) decides how much review a task gets; see SKILL.md §3. Keep `high` for anything near auth, MFA, crypto, sessions, migrations or user-owned data.
 
 Task sizing: one vertical slice per task (migration → repository → use case → route → hook → UI → tests) that a reviewer can judge from one diff, typically under ~400 changed lines (review time grows faster than diff size; split anything bigger). Put scaffolding, auth/MFA and crypto infrastructure in early tasks, because later tasks depend on them. When the app has a UI, one early `low` task builds the design system and one key screen (`references/ui-quality.md` §2); every later UI task depends on it and waits for the user's approval of that screen. Every new app's plan includes the always-on account features from `security.md` (§3.6 password reset, §3.7 user management, §6 audit log, §7 server logs) as their own `high` tasks; for an existing app, add the ones it lacks only when the user agrees.

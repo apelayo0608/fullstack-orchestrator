@@ -329,6 +329,8 @@ $findings_header
 EOF
 
 echo "Review round $round ($mode, risk $risk) of $task by $reviewer..." >&2
+trap 'rm -f "$orch/sessions/$task.active"' EXIT
+mark_active "$orch" "$task" review
 # review_once: one reviewer process; returns the CLI's exit status.
 review_once() {
   case "$REV_RUNNER" in

@@ -144,6 +144,13 @@ agy --model gemini-4-argon --effort medium
 ```
 Then ask for the work, or invoke it explicitly: `/fullstack-orchestrator …` in Claude Code and Antigravity, `$fullstack-orchestrator …` in Codex.
 
+### Check progress
+Inside a session: `/fullstack-orchestrator status` (`$fullstack-orchestrator status` in Codex). In a terminal, from the project folder:
+```bash
+fullstack-orchestrator status
+```
+It reads `.orchestrator/plan.md` and shows the percentage complete, what is running, blocked and left to do, and which tasks can start now. Add `--all` to list finished tasks too. Cancelled tasks don't count towards the percentage.
+
 ### Codex sandbox
 Codex's default sandbox blocks network access and writes outside the workspace. The delegate scripts need both: they call OpenCode and Claude, which write to `~/.local/share/opencode` and `~/.claude`. Codex will ask to run them with escalated permissions. To stop being asked every time, you can add allow rules to `~/.codex/rules/default.rules` yourself (with your own absolute path):
 

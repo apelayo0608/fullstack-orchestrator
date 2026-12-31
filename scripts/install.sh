@@ -4,6 +4,7 @@
 #
 # Usage: fullstack-orchestrator <install|uninstall|doctor> [--copy] [--only=claude,codex,cursor,qoder,antigravity]
 #        fullstack-orchestrator models [show|setup|set <role> [<value>]|reset]   (provider, model, thinking per role)
+#        fullstack-orchestrator status [DIR] [--all]   (progress of the project's plan)
 #
 #   install     Link this folder into each tool's user skills folder (default command):
 #                 ~/.claude/skills  ~/.codex/skills  ~/.cursor/skills  ~/.qoder/skills
@@ -33,6 +34,8 @@ skills=("$NAME:$SKILL_DIR" "orchestrator-models:$SKILL_DIR/skills/orchestrator-m
 
 # Model routing has its own script: fullstack-orchestrator models [show|setup|set|reset]
 if [[ ${1:-} == models ]]; then shift; exec bash "$SKILL_DIR/scripts/models.sh" "$@"; fi
+# Progress of the project in the current directory: fullstack-orchestrator status [DIR] [--all]
+if [[ ${1:-} == status ]]; then shift; exec bash "$SKILL_DIR/scripts/status.sh" "$@"; fi
 
 hosts=(claude codex)
 [[ -d $HOME/.cursor ]] && hosts+=(cursor)

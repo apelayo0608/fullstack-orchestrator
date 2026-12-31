@@ -202,6 +202,52 @@ grep -q 'FONT SETTINGS (scope=global+individual' <<< "$prompt" && grep -q 'refer
 [[ -f $ROOT/references/font-settings.md ]] || fail "font-settings.md is missing"
 ok "font settings reach the developer contract only when chosen"
 
+# status: percent, groups, dependencies, odd statuses and a live run
+d6="$TMP/status"; make_repo "$d6"
+st() { "$ROOT/scripts/status.sh" "$d6" "$@"; }
+out="$(st)"; grep -q '0% complete' <<< "$out" && grep -q 'Can start now: T01' <<< "$out" || fail "status of a fresh plan: $out"
+cat > "$d6/.orchestrator/plan.md" <<'EOF2'
+# Plan: Demo
+Design: .orchestrator/design.md (approved: no)
+
+| id  | title | depends | risk | status | rounds | verdict |
+|-----|-------|---------|------|--------|--------|---------|
+| T01 | one | - | low | done (landed) | 1 | APPROVE |
+| T02 | a | b | T01 | low | **Done** | 1 | APPROVE |
+| T03 | three | T01 | high | review changes required | 1 | |
+| T04 | four | T01, T03 | low | todo | 0 | |
+
+| name | note |
+|------|------|
+| T99 | not a task |
+
+| id | title | depends | status |
+|----|-------|---------|--------|
+| T05 | five | T02 | paused by user |
+| T06 | six | T02 | todo |
+| T07 | seven | T01 (approved) | todo |
+| T08 | eight | - | merged into T03 |
+| T09 | nine | - | cancelled |
+
+## Added later
+| T10 | ten | - | done |
+EOF2
+out="$(st)"
+grep -q '37% complete' <<< "$out" || fail "status percent (3 of 8): $out"
+grep -q '3 of 8 tasks done, 5 remaining (1 in progress, 1 blocked, 3 to do); 2 dropped' <<< "$out" || fail "status counts: $out"
+grep -q 'T04 .*waits for T03' <<< "$out" && grep -q 'T07 .*waits for design approval' <<< "$out" || fail "status dependencies: $out"
+grep -q 'Can start now: T06$' <<< "$out" || fail "status next tasks: $out"
+grep -q 'T01 \|T99' <<< "$out" && fail "status lists finished or unrelated rows: $out"
+st --all | grep -q 'T02  a | b' || fail "status --all misses finished tasks"
+mkdir -p "$d6/.orchestrator/sessions"; echo "develop $$" > "$d6/.orchestrator/sessions/T06.active"
+st | grep -q 'T06 .*developer running now' || fail "status does not show a live run"
+sleep 0 & dead=$!; wait "$dead"; echo "develop $dead" > "$d6/.orchestrator/sessions/T06.active"
+st | grep -q 'running now' && fail "status shows a dead run as live"
+bash "$ROOT/scripts/install.sh" status "$d6" | grep -q '37% complete' || fail "fullstack-orchestrator status is not wired"
+mkdir -p "$TMP/empty"; "$ROOT/scripts/status.sh" "$TMP/empty" | grep -q 'No plan yet' || fail "status without a plan"
+[[ ! -e $d5/.orchestrator/sessions/T01.active ]] || fail "delegate-dev left its active marker behind"
+ok "status reports percent complete, remaining tasks and live runs"
+
 # opencode: the thinking level goes on the model id (OpenCode 2 has no --variant flag)
 d4="$TMP/oc"; make_repo "$d4"
 [[ "$(opencode_model p/m '')" == p/m && "$(opencode_model p/m#low '')" == p/m#low && "$(opencode_model p/m#low high)" == p/m#high ]] \
